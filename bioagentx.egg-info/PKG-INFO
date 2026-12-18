@@ -1,0 +1,20 @@
+Metadata-Version: 2.4
+Name: bioagentx
+Version: 0.1.0
+Summary: Custom-orchestrated multi-agent bioinformatics system (Phase 1)
+Requires-Python: >=3.10
+Requires-Dist: pydantic>=2.5
+Requires-Dist: pyyaml>=6
+Provides-Extra: bio
+Requires-Dist: numpy; extra == "bio"
+Requires-Dist: pandas; extra == "bio"
+Requires-Dist: scipy; extra == "bio"
+Requires-Dist: scikit-learn; extra == "bio"
+Requires-Dist: scanpy>=1.10; extra == "bio"
+Requires-Dist: anndata; extra == "bio"
+Requires-Dist: matplotlib; extra == "bio"
+Requires-Dist: seaborn; extra == "bio"
+Requires-Dist: statsmodels; extra == "bio"
+Requires-Dist: igraph; extra == "bio"
+Provides-Extra: dev
+Requires-Dist: pytest>=8; extra == "dev"

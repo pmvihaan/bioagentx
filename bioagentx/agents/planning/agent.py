@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+import re
+
+from ...schemas import DatasetProfile, PlanInput, WorkflowPlan
+from ...tools.catalog import REQUIRED_PARAMS, TOOLS, catalog_for_prompt
+from ..base import LLMAgent, MalformedOutputError
+
+PROMPT = f"""You are the Pipeline Planning Agent for single-cell RNA-seq and conventional ML analysis.
+Design an ordered workflow from the research task and dataset profile. Use ONLY these tools:
+{catalog_for_prompt()}
+Rules: do not include steps the dataset or objective does not justify (put them in skipped_steps with a reason);
+account for the dataset's existing preprocessing (expression_state): never normalise or log-transform data that
+already is; give every step a short rationale, depends_on (earlier step ids), and expected_outputs;
+load_anndata must be first; step ids are short identifiers like s1, s2. Put validation_requirements and
+limitations in the plan. Do not invent dataset properties absent from the profile. Use ONLY parameter names
+listed in each tool's defaults, and override a default only with a stated reason in the rationale. The dataset
+path is supplied at run time: never add path or filename parameters (load_anndata accepts only make_unique).
+annotate_cell_types requires markers as {{"label": ["GENE1", "GENE2"]}} using well-established canonical marker
+genes (gene symbols) appropriate for the stated species and tissue. If you cannot supply markers confidently
+for the stated species and tissue, omit that step and list it in skipped_steps."""
+
+_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
+
+
+class PlanValidationError(MalformedOutputError):
+    kind = "plan_invalid"
+
+
+def validate_plan(plan: WorkflowPlan, profile: DatasetProfile) -> None:
+    """Deterministic scientific/structural checks. Rejects; never repairs."""
+    errs: list[str] = []
+    if not plan.steps:
+        raise PlanValidationError("plan has no steps")
+    seen: list[str] = []
+    tools_before: list[str] = []
+    for i, step in enumerate(plan.steps):
+        if not _ID.match(step.id):
+            errs.append(f"step id {step.id!r} is not a valid identifier")
+        if step.id in seen:
+            errs.append(f"duplicate step id {step.id}")
+        spec = TOOLS.get(step.tool)
+        if spec is None:
+            errs.append(f"{step.id}: unknown tool {step.tool!r}")
+            seen.append(step.id)
+            continue
+        unknown = set(step.parameters) - set(spec.defaults)
+        if unknown:
+            errs.append(f"{step.id}: unsupported parameter(s) {sorted(unknown)} for {step.tool}; "
+                        f"allowed: {sorted(spec.defaults)}")
+        for req in REQUIRED_PARAMS.get(step.tool, ()):
+            if step.parameters.get(req) in (None, {}, []):
+                errs.append(f"{step.id}: {step.tool} requires parameter {req!r}")
+        for dep in step.depends_on:
+            if dep not in seen:
+                errs.append(f"{step.id}: depends_on {dep!r} is not an earlier step")
+        for req in spec.requires:
+            if req not in tools_before:
+                errs.append(f"{step.id}: {step.tool} requires {req} earlier in the plan")
+        if i == 0 and step.tool != "load_anndata":
+            errs.append("first step must be load_anndata")
+        if step.tool == "filter_cells_genes" and step.parameters.get("max_pct_mt") is not None \
+                and "qc_metrics" not in tools_before:
+            errs.append(f"{step.id}: max_pct_mt filtering requires qc_metrics earlier")
+        if step.tool == "rank_genes_groups":
+            gb = step.parameters.get("groupby", "leiden")
+            if gb == "leiden" and "leiden" not in tools_before:
+                errs.append(f"{step.id}: groupby 'leiden' requires leiden earlier")
+            elif gb != "leiden" and gb not in profile.obs_columns:
+                errs.append(f"{step.id}: groupby {gb!r} not in dataset obs columns")
+        if step.tool == "qc_metrics" and profile.expression_state in ("normalized", "log_normalized"):
+            errs.append(f"{step.id}: qc_metrics needs raw counts but dataset is {profile.expression_state}")
+        seen.append(step.id)
+        tools_before.append(step.tool)
+
+    state = profile.expression_state
+    has = lambda t: t in tools_before  # noqa: E731
+    if state in ("normalized", "log_normalized") and has("normalize_total"):
+        errs.append(f"dataset is already {state}; normalize_total would double-normalise")
+    if state == "log_normalized" and has("log1p"):
+        errs.append("dataset is already log-normalised; log1p would double-transform")
+    if state == "raw_counts" and (has("highly_variable_genes") or has("pca")):
+        if not (has("normalize_total") and has("log1p")):
+            errs.append("raw counts must be normalize_total + log1p before HVG/PCA")
+        elif tools_before.index("normalize_total") > min(
+                tools_before.index(t) for t in ("highly_variable_genes", "pca") if has(t)):
+            errs.append("normalisation must precede HVG selection/PCA")
+    if errs:
+        raise PlanValidationError("; ".join(errs))
+
+
+class PlanningAgent(LLMAgent[PlanInput, WorkflowPlan]):
+    name = "planning"
+    responsibility = "Design a justified, prerequisite-consistent analysis workflow."
+    input_model = PlanInput
+    output_model = WorkflowPlan
+    system_prompt = PROMPT
+
+    def postprocess(self, out: WorkflowPlan, inp: PlanInput) -> WorkflowPlan:
+        validate_plan(out, inp.profile)
+        return out

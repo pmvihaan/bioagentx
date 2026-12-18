@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bioagentx"
+version = "0.1.0"
+description = "Custom-orchestrated multi-agent bioinformatics system (Phase 1)"
+requires-python = ">=3.10"
+dependencies = ["pydantic>=2.5", "pyyaml>=6"]
+
+[project.optional-dependencies]
+# Needed only to RUN generated workflows (not to import/test bioagentx itself)
+bio = ["numpy", "pandas", "scipy", "scikit-learn", "scanpy>=1.10", "anndata", "matplotlib", "seaborn", "statsmodels", "igraph"]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["bioagentx*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

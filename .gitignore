@@ -1,0 +1,6 @@
+.venv/
+results/
+data/
+llm.yaml
+.env
+__pycache__/
