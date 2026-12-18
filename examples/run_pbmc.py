@@ -8,6 +8,7 @@ from bioagentx.app import build_orchestrator
 from bioagentx.execution import LocalRunner
 from bioagentx.llm import load_settings
 from bioagentx.mocks import MockDataAgent, MockValidationAgent, pbmc_profile
+from bioagentx.agents.validation import ValidationAgent
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 
@@ -30,7 +31,7 @@ orch = build_orchestrator(
     settings=load_settings(sys.argv[1] if len(sys.argv) > 1 else "llm.yaml"),
     data_agent=MockDataAgent(profile),
     execution_service=LocalRunner(),
-    validation_agent=MockValidationAgent(),
+    validation_agent=ValidationAgent(),
     results_root="results",
 )
 
