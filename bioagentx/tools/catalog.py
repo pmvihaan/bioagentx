@@ -91,28 +91,47 @@ sc.tl.rank_genes_groups(adata, groupby=params["groupby"], method=params["method"
 sc.get.rank_genes_groups_df(adata, group=None).to_csv(ctx["results_dir"] / "marker_genes.csv", index=False)
 ''', {"groupby": "leiden", "method": "wilcoxon", "n_genes": 100}, ["load_anndata"],
        lambda p: ["marker_genes.csv"]),
-    _t("annotate_cell_types", "Heuristic marker-score labelling per cluster (candidate labels, not ground truth).",
+    _t("annotate_cell_types", "Heuristic marker-score labelling per cluster (candidate labels, not ground truth). "
+       "Low-confidence clusters are labelled 'unassigned'.",
        '''
-markers, cluster_key = params["markers"], params["cluster_key"]
-score_cols = {}
-for label, genes in markers.items():
-    present = [g for g in genes if g in adata.var_names]
-    if not present:
-        print(f"[BIOAGENTX] no marker genes present for {label}; skipped", flush=True)
+panel, cluster_key = params["markers"], params["cluster_key"]
+universe = adata.raw.var_names if adata.raw is not None else adata.var_names
+labels, score_cols = [], []
+for label, spec in panel.items():
+    pos, neg = (list(spec.get("positive", [])), list(spec.get("negative", []))) if isinstance(spec, dict) else (list(spec), [])
+    pos, neg = [g for g in pos if g in universe], [g for g in neg if g in universe]
+    if not pos:
+        print(f"[BIOAGENTX] no positive marker genes present for {label}; skipped", flush=True)
         continue
-    sc.tl.score_genes(adata, present, score_name=f"score_{label}", random_state=ctx["seed"])
-    score_cols[label] = f"score_{label}"
-if not score_cols:
-    raise ValueError("none of the supplied marker sets overlap with var_names")
-table = adata.obs.groupby(cluster_key, observed=True)[list(score_cols.values())].mean()
-table.columns = list(score_cols.keys())
+    sc.tl.score_genes(adata, pos, score_name="_pos", random_state=ctx["seed"])
+    score = adata.obs["_pos"].copy()
+    if neg:
+        sc.tl.score_genes(adata, neg, score_name="_neg", random_state=ctx["seed"])
+        score = score - adata.obs["_neg"].clip(lower=0)  # negative markers only penalise, never boost
+    adata.obs[f"score_{label}"] = score
+    labels.append(label)
+    score_cols.append(f"score_{label}")
+adata.obs.drop(columns=[c for c in ("_pos", "_neg") if c in adata.obs], inplace=True)
+if not labels:
+    raise ValueError("none of the supplied marker sets overlap with the dataset genes")
+table = adata.obs.groupby(cluster_key, observed=True)[score_cols].mean()
+table.columns = labels
 best = table.idxmax(axis=1)
-adata.obs["cell_type_candidate"] = adata.obs[cluster_key].map(best).astype(str)
+ordered = np.sort(table.values, axis=1)
+best_score = ordered[:, -1]
+margin = ordered[:, -1] - ordered[:, -2] if len(labels) > 1 else ordered[:, -1]
+confident = (best_score >= params["min_score"]) & (margin >= params["min_margin"])
+final = best.where(confident, "unassigned")
+adata.obs["cell_type_candidate"] = adata.obs[cluster_key].map(final).astype(str)
 out = table.copy()
-out["candidate_label"] = best
+out["candidate_label"] = final
+out["best_label"] = best
+out["best_score"] = best_score
+out["margin"] = margin
 out.to_csv(ctx["results_dir"] / "cluster_annotation_candidates.csv")
-''', {"markers": None, "cluster_key": "leiden"}, ["leiden"],
-       lambda p: ["cluster_annotation_candidates.csv"]),
+print(f"[BIOAGENTX] annotation: {int((~confident).sum())} cluster(s) unassigned", flush=True)
+''', {"markers": None, "panel": None, "cluster_key": "leiden", "min_score": 0.2, "min_margin": 0.1},
+       ["leiden"], lambda p: ["cluster_annotation_candidates.csv"]),
     _t("plot_umap", "Save UMAP figures coloured by obs/var keys.",
        '''
 for key in params["color"]:
@@ -125,13 +144,22 @@ for key in params["color"]:
        {"filename": "processed.h5ad"}, ["load_anndata"], lambda p: [p["filename"]]),
 ]}
 
-REQUIRED_PARAMS = {"annotate_cell_types": ("markers",)}
+# any-of groups: at least one parameter of each group must be supplied (no default exists)
+REQUIRED_ANY = {"annotate_cell_types": (("markers", "panel"),)}
+
+
+def missing_required(tool: str, params: dict) -> list[str]:
+    return [f"{tool} requires one of parameters {list(g)}" for g in REQUIRED_ANY.get(tool, ())
+            if not any(params.get(k) not in (None, {}, []) for k in g)]
 
 
 def catalog_for_prompt() -> str:
     lines = []
     for t in TOOLS.values():
-        req = list(REQUIRED_PARAMS.get(t.name, ()))
+        need = [list(g) for g in REQUIRED_ANY.get(t.name, ())]
         lines.append(f"- {t.name}: {t.description} defaults={t.defaults} requires_earlier={list(t.requires)}"
-                     + (f" REQUIRED_PARAMS={req} (must be supplied; no default)" if req else ""))
+                     + (f" MUST supply one of {need} (no default)" if need else ""))
+    from .panels import PANELS
+    lines.append("Curated marker panels usable as panel=<name> in annotate_cell_types: "
+                 + "; ".join(f"{n}: {list(p)}" for n, p in PANELS.items()))
     return "\n".join(lines)

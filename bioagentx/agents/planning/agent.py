@@ -3,7 +3,8 @@ from __future__ import annotations
 import re
 
 from ...schemas import DatasetProfile, PlanInput, WorkflowPlan
-from ...tools.catalog import REQUIRED_PARAMS, TOOLS, catalog_for_prompt
+from ...tools.catalog import TOOLS, catalog_for_prompt, missing_required
+from ...tools.panels import PANELS
 from ..base import LLMAgent, MalformedOutputError
 
 PROMPT = f"""You are the Pipeline Planning Agent for single-cell RNA-seq and conventional ML analysis.
@@ -16,9 +17,9 @@ load_anndata must be first; step ids are short identifiers like s1, s2. Put vali
 limitations in the plan. Do not invent dataset properties absent from the profile. Use ONLY parameter names
 listed in each tool's defaults, and override a default only with a stated reason in the rationale. The dataset
 path is supplied at run time: never add path or filename parameters (load_anndata accepts only make_unique).
-annotate_cell_types requires markers as {{"label": ["GENE1", "GENE2"]}} using well-established canonical marker
-genes (gene symbols) appropriate for the stated species and tissue. If you cannot supply markers confidently
-for the stated species and tissue, omit that step and list it in skipped_steps."""
+For annotate_cell_types prefer panel=<curated panel name> when one matches the species and tissue; otherwise
+supply markers as {{"label": {{"positive": ["GENE1"], "negative": ["GENE2"]}}}} using canonical gene symbols
+for the stated species and tissue; if neither is possible, omit the step and list it in skipped_steps."""
 
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
@@ -48,9 +49,11 @@ def validate_plan(plan: WorkflowPlan, profile: DatasetProfile) -> None:
         if unknown:
             errs.append(f"{step.id}: unsupported parameter(s) {sorted(unknown)} for {step.tool}; "
                         f"allowed: {sorted(spec.defaults)}")
-        for req in REQUIRED_PARAMS.get(step.tool, ()):
-            if step.parameters.get(req) in (None, {}, []):
-                errs.append(f"{step.id}: {step.tool} requires parameter {req!r}")
+        errs += [f"{step.id}: {m}" for m in missing_required(step.tool, step.parameters)]
+        if step.tool == "annotate_cell_types":
+            pn = step.parameters.get("panel")
+            if pn and pn not in PANELS:
+                errs.append(f"{step.id}: unknown panel {pn!r}; available: {sorted(PANELS)}")
         for dep in step.depends_on:
             if dep not in seen:
                 errs.append(f"{step.id}: depends_on {dep!r} is not an earlier step")

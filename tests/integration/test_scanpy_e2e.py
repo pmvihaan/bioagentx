@@ -82,3 +82,50 @@ def test_scanpy_failure_localised_to_step_and_not_repaired(tmp_path, synthetic):
     assert st.execution.failed_step == "s13" and "overlap" in st.execution.traceback
     assert st.execution.completed_steps[-1] == "s12"
     assert st.report.status == "failed"
+
+
+def test_annotation_uses_negative_markers_and_abstains(tmp_path):
+    """CD8-like cells (T + cytotoxic genes) must not be called NK; a cluster matching no panel is unassigned."""
+    from bioagentx.agents.coding import CodingAgent
+    from bioagentx.execution import LocalRunner
+    from bioagentx.schemas import CodingInput, ExecutionRequest, PlanStep, WorkflowPlan
+
+    rng = np.random.default_rng(0)
+    named = ["CD3D", "CD3E", "CD8A", "NKG7", "GNLY", "MS4A1", "CD79A"]
+    genes = named + [f"G{i}" for i in range(993)]
+    n, k = 800, 4
+    grp = rng.integers(0, k, n)          # 0 CD4-like T, 1 NK, 2 CD8-like T, 3 unknown (matches no panel gene)
+    X = rng.poisson(0.5, (n, len(genes))).astype(np.float32)
+    boost = {0: ["CD3D", "CD3E"], 1: ["NKG7", "GNLY"], 2: ["CD3D", "CD3E", "CD8A", "NKG7"]}
+    for g, cols in boost.items():
+        for c in cols:
+            X[grp == g, genes.index(c)] += rng.poisson(8, int((grp == g).sum()))
+    for g in range(k):                    # group-specific structure so Leiden separates all four
+        lo = 7 + 40 * g
+        X[grp == g, lo:lo + 40] += rng.poisson(3, (int((grp == g).sum()), 40))
+    a = ad.AnnData(sp.csr_matrix(X), obs=pd.DataFrame(index=[f"c{i}" for i in range(n)]), var=pd.DataFrame(index=genes))
+    a.obs["truth"] = grp
+    data = tmp_path / "s.h5ad"
+    a.write_h5ad(data)
+
+    panel = {"CD4_T": {"positive": ["CD3D", "CD3E"], "negative": ["CD8A", "NKG7"]},
+             "CD8_T": {"positive": ["CD3D", "CD3E", "CD8A"], "negative": []},
+             "NK": {"positive": ["NKG7", "GNLY"], "negative": ["CD3D", "CD3E", "CD8A"]},
+             "B": {"positive": ["MS4A1", "CD79A"], "negative": ["CD3D"]}}
+    S = lambda i, t, p=None: PlanStep(id=f"s{i}", tool=t, parameters=p or {}, rationale="r")  # noqa: E731
+    plan = WorkflowPlan(steps=[S(1, "load_anndata"), S(2, "normalize_total"), S(3, "log1p"),
+                               S(4, "highly_variable_genes", {"n_top_genes": 300}), S(5, "scale"),
+                               S(6, "pca", {"n_comps": 20}), S(7, "neighbors", {"n_pcs": 15}), S(8, "leiden"),
+                               S(9, "annotate_cell_types", {"markers": panel}), S(10, "save_adata")])
+    code = CodingAgent().run(CodingInput(plan=plan, seed=0)).output
+    res = LocalRunner().execute(ExecutionRequest(code=code.source, dataset_path=str(data),
+                                                 results_dir=str(tmp_path / "out"), timeout_s=300))
+    assert res.status == "success", res.traceback
+    out = ad.read_h5ad(tmp_path / "out" / "processed.h5ad")
+    ct = pd.crosstab(out.obs["truth"], out.obs["cell_type_candidate"])
+    print(ct)
+    major = ct.idxmax(axis=1)
+    assert major[0] == "CD4_T" and major[1] == "NK" and major[2] == "CD8_T"   # CD8-like NOT labelled NK
+    assert major[3] == "unassigned"
+    table = pd.read_csv(tmp_path / "out" / "cluster_annotation_candidates.csv", index_col=0)
+    assert {"candidate_label", "best_label", "best_score", "margin"} <= set(table.columns)

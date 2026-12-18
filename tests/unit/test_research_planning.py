@@ -95,3 +95,17 @@ def test_mt_filter_requires_qc_and_groupby_checked():
     assert "requires qc_metrics" in bad([step(1, "load_anndata"), step(2, "filter_cells_genes", {"max_pct_mt": 5})])
     steps = [step(1, "load_anndata"), step(2, "rank_genes_groups", {"groupby": "batch"})]
     assert "not in dataset obs columns" in bad(steps)
+
+
+def test_planning_requires_markers_or_panel_and_checks_panel_name():
+    base = [step(1, "load_anndata"), step(2, "pca"), step(3, "neighbors"), step(4, "leiden")]
+    lg = pbmc_profile(expression_state="log_normalized")
+    assert "requires one of parameters" in bad(base + [step(5, "annotate_cell_types")], lg)
+    assert "unknown panel" in bad(base + [step(5, "annotate_cell_types", {"panel": "nope"})], lg)
+    validate_plan(plan_of(base + [step(5, "annotate_cell_types", {"panel": "pbmc_human"})]), lg)
+    validate_plan(plan_of(base + [step(5, "annotate_cell_types",
+                                       {"markers": {"T": {"positive": ["CD3D"], "negative": []}}})]), lg)
+
+
+def test_rejects_unsupported_parameter_at_planning():
+    assert "unsupported parameter" in bad([step(1, "load_anndata", {"path": "x.h5ad"})])

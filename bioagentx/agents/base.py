@@ -150,8 +150,7 @@ class LLMAgent(BaseAgent[In, Out]):
         try:
             resp = self.client.complete(messages, json_mode=True)
         except LLMTransportError as exc:
-            kind = "llm_transport" if exc.retryable else "llm_error"
-            raise AgentError(str(exc), kind=kind) from exc
+            raise AgentError(str(exc), kind="llm_transport" if exc.retryable else "llm_error") from exc
         except LLMError as exc:
             raise AgentError(str(exc), kind="llm_error") from exc
         for key, val in (("prompt_tokens", resp.prompt_tokens), ("completion_tokens", resp.completion_tokens)):

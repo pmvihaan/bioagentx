@@ -60,7 +60,7 @@ def test_unknown_tool_unsupported_param_and_missing_required_rejected():
     assert "no template" in run([base, PlanStep(id="s2", tool="shell", rationale="r")])["message"]
     assert "unsupported parameter" in run([PlanStep(id="s1", tool="load_anndata", rationale="r",
                                                     parameters={"evil": 1})])["message"]
-    assert "requires parameter 'markers'" in run([base, PlanStep(id="s2", tool="annotate_cell_types", rationale="r")])["message"]
+    assert "requires one of parameters" in run([base, PlanStep(id="s2", tool="annotate_cell_types", rationale="r")])["message"]
     assert "invalid step id" in run([PlanStep(id="s1; import os", tool="load_anndata", rationale="r")])["message"]
 
 
@@ -79,3 +79,29 @@ def test_every_catalog_template_is_valid_python(tool):
     if tool != "load_anndata":
         steps.append(PlanStep(id="s2", tool=tool, parameters=params, rationale="r"))
     ast.parse(gen(WorkflowPlan(steps=steps)).output.source)
+
+
+def _annot(params):
+    steps = [PlanStep(id="s1", tool="load_anndata", rationale="r"),
+             PlanStep(id="s2", tool="annotate_cell_types", parameters=params, rationale="r")]
+    return gen(WorkflowPlan(steps=steps))
+
+
+def test_panel_resolved_into_params_with_thresholds_and_review_note():
+    r = _annot({"panel": "pbmc_human"})
+    assert r.ok, r.record.error
+    params = ast.literal_eval(r.output.source.split("PARAMS = ")[1].split("\n\n\ndef ")[0])["s2"]
+    assert "CD8_T_cell" in params["markers"] and params["panel"] == "pbmc_human"
+    assert params["min_score"] == 0.2 and params["min_margin"] == 0.1
+    assert any("expert review" in a for a in r.output.assumptions)
+    ast.parse(r.output.source)
+
+
+def test_panel_errors():
+    assert "unknown panel" in _annot({"panel": "mouse_brain"}).record.error["message"]
+    assert "not both" in _annot({"panel": "pbmc_human", "markers": {"T": ["CD3D"]}}).record.error["message"]
+    assert "requires one of parameters" in _annot({}).record.error["message"]
+
+
+def test_positive_negative_marker_dict_accepted():
+    assert _annot({"markers": {"NK": {"positive": ["NKG7"], "negative": ["CD3D"]}}}).ok

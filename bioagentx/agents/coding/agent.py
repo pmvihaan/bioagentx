@@ -9,7 +9,8 @@ import pprint
 import re
 
 from ...schemas import CodeArtifact, CodingInput
-from ...tools.catalog import REQUIRED_PARAMS, TOOLS
+from ...tools.catalog import TOOLS, missing_required
+from ...tools.panels import PANELS
 from ..base import AgentError, BaseAgent
 
 
@@ -116,9 +117,17 @@ class CodingAgent(BaseAgent[CodingInput, CodeArtifact]):
                 raise CodeGenerationError(
                     f"{step.id}: unsupported parameter(s) {sorted(unknown)} for {step.tool}")
             resolved = {**spec.defaults, **step.parameters}
-            for req in REQUIRED_PARAMS.get(step.tool, ()):
-                if resolved.get(req) in (None, {}, []):
-                    raise CodeGenerationError(f"{step.id}: {step.tool} requires parameter {req!r}")
+            if step.tool == "annotate_cell_types" and resolved.get("panel"):
+                if resolved.get("markers"):
+                    raise CodeGenerationError(f"{step.id}: give either 'markers' or 'panel', not both")
+                if resolved["panel"] not in PANELS:
+                    raise CodeGenerationError(f"{step.id}: unknown panel {resolved['panel']!r}; "
+                                              f"available: {sorted(PANELS)}")
+                resolved["markers"] = PANELS[resolved["panel"]]
+                assumptions.append(f"{step.id}: curated panel {resolved['panel']!r} needs expert review before scientific use.")
+            problems = missing_required(step.tool, resolved)
+            if problems:
+                raise CodeGenerationError(f"{step.id}: {problems[0]}")
             params[step.id] = resolved
             outputs += [o for o in spec.outputs(resolved) if o not in outputs]
             deps.update(spec.extra_deps)
