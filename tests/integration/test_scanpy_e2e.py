@@ -13,6 +13,7 @@ import scipy.sparse as sp  # noqa: E402
 from bioagentx.app import build_orchestrator  # noqa: E402
 from bioagentx.execution import LocalRunner  # noqa: E402
 from bioagentx.llm import FakeLLMClient  # noqa: E402
+from bioagentx.agents.validation import ValidationAgent  # noqa: E402
 from bioagentx.mocks import MockDataAgent, MockValidationAgent, pbmc_profile  # noqa: E402
 from bioagentx.schemas import RunStatus  # noqa: E402
 from tests.conftest import QUESTION, RESEARCH_JSON, plan_json  # noqa: E402
@@ -46,10 +47,13 @@ def test_generated_workflow_runs_with_real_scanpy(tmp_path, synthetic):
     steps[8]["parameters"] = {"n_pcs": 15}
     llms = {"research": FakeLLMClient([RESEARCH_JSON]), "planning": FakeLLMClient([plan_json(steps)])}
     orch = build_orchestrator(data_agent=MockDataAgent(pbmc_profile(n_obs=600, n_vars=1000)),
-                              execution_service=LocalRunner(), validation_agent=MockValidationAgent(),
+                              execution_service=LocalRunner(), validation_agent=ValidationAgent(),
                               client_factory=lambda n: llms[n], results_root=tmp_path / "runs")
     st = orch.run(QUESTION, str(synthetic), seed=1)
     assert st.status == RunStatus.COMPLETED, (st.errors, st.execution and st.execution.traceback)
+    vals = {c.name: c for c in st.validation.checks}
+    assert st.validation.passed and vals["processed_object_loadable"].status == "pass", [(c.name, c.status, c.detail) for c in st.validation.checks]
+    print([(c.name, c.status, c.detail) for c in st.validation.checks])
     ex = st.execution
     assert ex.completed_steps == [f"s{i}" for i in range(1, 16)]
     assert not any(f.startswith(".") for f in ex.output_files)
