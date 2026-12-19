@@ -132,3 +132,19 @@ def test_registry_routing_and_duplicates():
         reg.register(CodingAgent())
     with pytest.raises(KeyError):
         reg.route("nope")
+
+
+def test_real_data_agent_profile_reaches_planner(tmp_path):
+    import anndata, numpy as np, pandas as pd, scipy.sparse as sp
+    from bioagentx.agents.data import DataAgent
+    rng = np.random.default_rng(0)
+    ad = anndata.AnnData(sp.csr_matrix(rng.poisson(1, (150, 1200)).astype("float32")),
+                         var=pd.DataFrame(index=["MT-A"] + [f"G{i}" for i in range(1199)]))
+    path = tmp_path / "d.h5ad"
+    ad.write_h5ad(path)
+    orch, llms, _data, ex, _v = make(tmp_path)
+    orch.registry._agents["data"] = DataAgent()
+    st = orch.run(QUESTION, str(path))
+    assert st.status == RunStatus.COMPLETED, st.errors
+    assert st.profile.expression_state == "raw_counts" and st.profile.n_obs == 150
+    assert '"expression_state": "raw_counts"' in llms["planning"].calls[0][1]["content"]

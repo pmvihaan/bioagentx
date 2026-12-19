@@ -19,7 +19,7 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-ExpressionState = Literal["raw_counts", "normalized", "log_normalized", "unknown"]
+ExpressionState = Literal["raw_counts", "normalized", "log_normalized", "scaled", "unknown"]
 
 
 # ---- Research -------------------------------------------------------------
@@ -53,6 +53,10 @@ class DatasetProfile(_Model):
     layers: list[str] = Field(default_factory=list)
     obsm_keys: list[str] = Field(default_factory=list)
     uns_keys: list[str] = Field(default_factory=list)
+    obsp_keys: list[str] = Field(default_factory=list)
+    varm_keys: list[str] = Field(default_factory=list)
+    has_raw: bool = False
+    x_dtype: str | None = None
     expression_state: ExpressionState = "unknown"
     duplicate_obs_ids: int = 0
     duplicate_var_ids: int = 0

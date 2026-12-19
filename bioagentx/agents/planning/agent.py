@@ -12,7 +12,7 @@ Design an ordered workflow from the research task and dataset profile. Use ONLY 
 {catalog_for_prompt()}
 Rules: do not include steps the dataset or objective does not justify (put them in skipped_steps with a reason);
 account for the dataset's existing preprocessing (expression_state): never normalise or log-transform data that
-already is; give every step a short rationale, depends_on (earlier step ids), and expected_outputs;
+already is; if expression_state is 'scaled', X holds z-scores, so do not normalise, log-transform, scale, select HVGs, run QC or filter; give every step a short rationale, depends_on (earlier step ids), and expected_outputs;
 load_anndata must be first; step ids are short identifiers like s1, s2. Put validation_requirements and
 limitations in the plan. Do not invent dataset properties absent from the profile. Use ONLY parameter names
 listed in each tool's defaults, and override a default only with a stated reason in the rationale. The dataset
@@ -82,6 +82,11 @@ def validate_plan(plan: WorkflowPlan, profile: DatasetProfile) -> None:
         errs.append(f"dataset is already {state}; normalize_total would double-normalise")
     if state == "log_normalized" and has("log1p"):
         errs.append("dataset is already log-normalised; log1p would double-transform")
+    if state == "scaled":
+        banned = [t for t in ("normalize_total", "log1p", "scale", "highly_variable_genes", "qc_metrics",
+                              "filter_cells_genes") if has(t)]
+        if banned:
+            errs.append(f"dataset X is already scaled (z-scores); {banned} need counts or log-normalised values")
     if state == "raw_counts" and (has("highly_variable_genes") or has("pca")):
         if not (has("normalize_total") and has("log1p")):
             errs.append("raw counts must be normalize_total + log1p before HVG/PCA")
