@@ -133,3 +133,47 @@ def test_annotation_uses_negative_markers_and_abstains(tmp_path):
     assert major[3] == "unassigned"
     table = pd.read_csv(tmp_path / "out" / "cluster_annotation_candidates.csv", index_col=0)
     assert {"candidate_label", "best_label", "best_score", "margin"} <= set(table.columns)
+
+
+def test_workflow_on_already_processed_scaled_dataset(tmp_path, synthetic):
+    """Scaled X + .raw + existing embeddings/clusters: reuse them, produce markers/labels/figures."""
+    import scanpy as sc
+    from bioagentx.agents.coding import CodingAgent
+    from bioagentx.agents.data import DataAgent
+    from bioagentx.agents.planning import validate_plan
+    from bioagentx.execution import LocalRunner
+    from bioagentx.schemas import CodingInput, DataRequest, ExecutionRequest, PlanStep, ValidationInput, WorkflowPlan
+    from bioagentx.agents.validation import ValidationAgent
+
+    a = ad.read_h5ad(synthetic)
+    sc.pp.normalize_total(a, target_sum=1e4)
+    sc.pp.log1p(a)
+    sc.pp.highly_variable_genes(a, n_top_genes=300)
+    a.raw = a.copy()
+    sc.pp.scale(a, max_value=10)
+    sc.tl.pca(a, n_comps=20)
+    sc.pp.neighbors(a, n_pcs=15)
+    sc.tl.umap(a)
+    sc.tl.leiden(a, flavor="igraph", n_iterations=2, directed=False)
+    a.obs = a.obs.rename(columns={"leiden": "louvain"})
+    proc = tmp_path / "processed.h5ad"
+    a.write_h5ad(proc)
+
+    profile = DataAgent().run(DataRequest(dataset_path=str(proc))).output
+    assert profile.expression_state == "scaled" and "X_umap" in profile.obsm_keys
+
+    markers = {"T_cell": ["CD3D", "CD3E"], "B_cell": ["MS4A1", "CD79A"], "Monocyte": ["CD14", "LYZ"]}
+    S = lambda i, t, p=None: PlanStep(id=f"s{i}", tool=t, parameters=p or {}, rationale="r")  # noqa: E731
+    plan = WorkflowPlan(steps=[S(1, "load_anndata"), S(2, "rank_genes_groups", {"groupby": "louvain"}),
+                               S(3, "annotate_cell_types", {"markers": markers, "cluster_key": "louvain"}),
+                               S(4, "plot_umap", {"color": ["louvain", "cell_type_candidate"]}), S(5, "save_adata")])
+    validate_plan(plan, profile)
+    code = CodingAgent().run(CodingInput(plan=plan)).output
+    res = LocalRunner().execute(ExecutionRequest(code=code.source, dataset_path=str(proc),
+                                                 results_dir=str(tmp_path / "out"), timeout_s=300))
+    assert res.status == "success", res.traceback
+    for f in ["marker_genes.csv", "cluster_annotation_candidates.csv", "umap_louvain.png", "umap_cell_type_candidate.png"]:
+        assert f in res.output_files
+    val = ValidationAgent().run(ValidationInput(plan=plan, profile=profile, execution=res,
+                                                expected_outputs=code.expected_outputs, results_dir=str(tmp_path / "out"))).output
+    assert val.passed, [(c.name, c.status, c.detail) for c in val.checks]

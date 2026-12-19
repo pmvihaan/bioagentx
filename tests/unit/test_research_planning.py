@@ -109,3 +109,32 @@ def test_planning_requires_markers_or_panel_and_checks_panel_name():
 
 def test_rejects_unsupported_parameter_at_planning():
     assert "unsupported parameter" in bad([step(1, "load_anndata", {"path": "x.h5ad"})])
+
+
+def processed_profile(**kw):
+    base = dict(expression_state="scaled", obsm_keys=["X_pca", "X_umap"], obsp_keys=["connectivities", "distances"],
+                obs_columns=["louvain"], has_raw=True)
+    return pbmc_profile(**{**base, **kw})
+
+
+REUSE = [step(1, "load_anndata"),
+         step(2, "rank_genes_groups", {"groupby": "louvain"}),
+         step(3, "annotate_cell_types", {"panel": "pbmc_human", "cluster_key": "louvain"}),
+         step(4, "plot_umap", {"color": ["louvain", "cell_type_candidate"]})]
+
+
+def test_existing_results_in_dataset_satisfy_prerequisites():
+    validate_plan(plan_of(REUSE), processed_profile())
+
+
+def test_reuse_rejected_when_dataset_lacks_the_results():
+    assert "requires umap" in bad(REUSE, processed_profile(obsm_keys=["X_pca"]))
+    assert "not in dataset obs columns" in bad(REUSE, processed_profile(obs_columns=[]))
+
+
+def test_annotation_and_plot_key_checks():
+    base = [step(1, "load_anndata"), step(2, "pca"), step(3, "neighbors"), step(4, "umap")]
+    lg = pbmc_profile(expression_state="log_normalized")
+    assert "needs cluster column 'leiden'" in bad(base + [step(5, "annotate_cell_types", {"panel": "pbmc_human"})], lg)
+    assert "cannot colour by 'cell_type_candidate'" in bad(base + [step(5, "plot_umap", {"color": ["cell_type_candidate"]})], lg)
+    assert "cannot colour by 'leiden'" in bad(base + [step(5, "plot_umap", {"color": ["leiden"]})], lg)

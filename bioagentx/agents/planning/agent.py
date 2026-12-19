@@ -13,7 +13,7 @@ Design an ordered workflow from the research task and dataset profile. Use ONLY 
 Rules: do not include steps the dataset or objective does not justify (put them in skipped_steps with a reason);
 account for the dataset's existing preprocessing (expression_state): never normalise or log-transform data that
 already is; if expression_state is 'scaled', X holds z-scores, so do not normalise, log-transform, scale, select HVGs, run QC or filter; give every step a short rationale, depends_on (earlier step ids), and expected_outputs;
-load_anndata must be first; step ids are short identifiers like s1, s2. Put validation_requirements and
+load_anndata must be first; step ids are short identifiers like s1, s2. Results already present in the dataset (obsm, obsp, obs columns, e.g. an existing UMAP, neighbour graph or cluster labels) may be reused instead of recomputed, but every output the research task expects (e.g. marker genes, UMAP figures, labels) must have a producing step. Put validation_requirements and
 limitations in the plan. Do not invent dataset properties absent from the profile. Use ONLY parameter names
 listed in each tool's defaults, and override a default only with a stated reason in the rationale. The dataset
 path is supplied at run time: never add path or filename parameters (load_anndata accepts only make_unique).
@@ -35,6 +35,9 @@ def validate_plan(plan: WorkflowPlan, profile: DatasetProfile) -> None:
         raise PlanValidationError("plan has no steps")
     seen: list[str] = []
     tools_before: list[str] = []
+    # results already present in the dataset can satisfy prerequisites
+    provided = {t for t, ok in (("pca", "X_pca" in profile.obsm_keys), ("neighbors", "connectivities" in profile.obsp_keys),
+                                ("umap", "X_umap" in profile.obsm_keys), ("leiden", "leiden" in profile.obs_columns)) if ok}
     for i, step in enumerate(plan.steps):
         if not _ID.match(step.id):
             errs.append(f"step id {step.id!r} is not a valid identifier")
@@ -58,8 +61,24 @@ def validate_plan(plan: WorkflowPlan, profile: DatasetProfile) -> None:
             if dep not in seen:
                 errs.append(f"{step.id}: depends_on {dep!r} is not an earlier step")
         for req in spec.requires:
-            if req not in tools_before:
-                errs.append(f"{step.id}: {step.tool} requires {req} earlier in the plan")
+            if step.tool == "annotate_cell_types" and req == "leiden":
+                continue  # handled below: any existing cluster column may be used
+            if req not in tools_before and req not in provided:
+                errs.append(f"{step.id}: {step.tool} requires {req} earlier in the plan "
+                            f"(or already present in the dataset)")
+        if step.tool == "annotate_cell_types":
+            ck = step.parameters.get("cluster_key", "leiden")
+            if ck == "leiden":
+                if "leiden" not in tools_before and "leiden" not in provided:
+                    errs.append(f"{step.id}: annotate_cell_types needs cluster column 'leiden' (run leiden or set cluster_key)")
+            elif ck not in profile.obs_columns:
+                errs.append(f"{step.id}: cluster_key {ck!r} not in dataset obs columns")
+        if step.tool == "plot_umap":
+            for key in step.parameters.get("color", ["leiden"]):
+                if key == "leiden" and "leiden" not in tools_before and "leiden" not in provided:
+                    errs.append(f"{step.id}: cannot colour by 'leiden' (no such column and no leiden step)")
+                if key == "cell_type_candidate" and "annotate_cell_types" not in tools_before:
+                    errs.append(f"{step.id}: cannot colour by 'cell_type_candidate' without annotate_cell_types")
         if i == 0 and step.tool != "load_anndata":
             errs.append("first step must be load_anndata")
         if step.tool == "filter_cells_genes" and step.parameters.get("max_pct_mt") is not None \
@@ -67,7 +86,7 @@ def validate_plan(plan: WorkflowPlan, profile: DatasetProfile) -> None:
             errs.append(f"{step.id}: max_pct_mt filtering requires qc_metrics earlier")
         if step.tool == "rank_genes_groups":
             gb = step.parameters.get("groupby", "leiden")
-            if gb == "leiden" and "leiden" not in tools_before:
+            if gb == "leiden" and "leiden" not in tools_before and "leiden" not in provided:
                 errs.append(f"{step.id}: groupby 'leiden' requires leiden earlier")
             elif gb != "leiden" and gb not in profile.obs_columns:
                 errs.append(f"{step.id}: groupby {gb!r} not in dataset obs columns")
