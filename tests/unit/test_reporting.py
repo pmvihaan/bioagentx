@@ -58,3 +58,11 @@ def test_report_with_missing_upstream_is_incomplete_and_honest():
     assert rep.status == "incomplete"
     assert "Run halted" in section(rep, "Research objective")
     assert "not executed" in section(rep, "Results")
+
+
+def test_methods_show_catalog_description_and_label_rationale_unverified():
+    from bioagentx.schemas import PlanStep
+    plan = WorkflowPlan(steps=[PlanStep(id="s1", tool="rank_genes_groups", rationale="uses the raw counts layer")])
+    rep = ReportingAgent().run(make(plan=plan)).output
+    m = section(rep, "Methods")
+    assert "Differential expression per group" in m and "not verified" in m and "raw counts layer" in m

@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 
 from ...schemas import Report, ReportInput, ReportSection
+from ...tools.catalog import TOOLS
 from ..base import BaseAgent
 
 STANDARD_LIMITS = [
@@ -67,7 +68,11 @@ class ReportingAgent(BaseAgent[ReportInput, Report]):
     def _methods(self, inp):
         if inp.plan is None:
             return ReportSection(title="Methods", body="_No analysis plan was produced._")
-        lines = [f"{i}. `{s.tool}` ({s.id}): {s.rationale}" for i, s in enumerate(inp.plan.steps, 1)]
+        lines = []
+        for i, s in enumerate(inp.plan.steps, 1):
+            spec = TOOLS.get(s.tool)
+            what = f"{spec.description} " if spec else ""
+            lines.append(f"{i}. `{s.tool}` ({s.id}): {what}_Planner rationale (LLM-written, not verified): {s.rationale}_")
         if inp.plan.skipped_steps:
             lines.append("\n**Steps deliberately not applied:**\n" + _bullets(
                 f"{s.tool}: {s.reason}" for s in inp.plan.skipped_steps))
