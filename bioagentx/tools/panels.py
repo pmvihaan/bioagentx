@@ -4,6 +4,7 @@ Each label maps to {"positive": [...], "negative": [...]}; the score is score_ge
 max(score_genes(negative), 0): negative markers only penalise. Panels are canonical markers (cf. the Scanpy PBMC3k tutorial) and are a starting point:
 they need expert review before scientific use. Proliferating_cells is a cell STATE, not a lineage.
 """
+PANEL_META = {"pbmc_human": {"species": "human", "tissue": "peripheral blood (PBMC)"}}
 PANELS: dict[str, dict[str, dict[str, list[str]]]] = {
     "pbmc_human": {
         "CD4_T_cell": {"positive": ["IL7R", "CD3D", "CD3E", "LTB"], "negative": ["CD8A", "CD8B", "NKG7"]},

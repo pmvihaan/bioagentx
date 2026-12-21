@@ -138,3 +138,15 @@ def test_annotation_and_plot_key_checks():
     assert "needs cluster column 'leiden'" in bad(base + [step(5, "annotate_cell_types", {"panel": "pbmc_human"})], lg)
     assert "cannot colour by 'cell_type_candidate'" in bad(base + [step(5, "plot_umap", {"color": ["cell_type_candidate"]})], lg)
     assert "cannot colour by 'leiden'" in bad(base + [step(5, "plot_umap", {"color": ["leiden"]})], lg)
+
+
+def test_panel_species_mismatch_rejected_and_match_or_unknown_allowed():
+    from bioagentx.schemas import ResearchTask
+    steps = [step(1, "load_anndata"), step(2, "pca"), step(3, "neighbors"), step(4, "leiden"),
+             step(5, "annotate_cell_types", {"panel": "pbmc_human"})]
+    lg = pbmc_profile(expression_state="log_normalized")
+    mk = lambda sp: ResearchTask(objective="o", analysis_type="a", species=sp)  # noqa: E731
+    with pytest.raises(Exception, match="is for human but the stated species is 'Mus musculus'"):
+        validate_plan(plan_of(steps), lg, mk("Mus musculus"))
+    validate_plan(plan_of(steps), lg, mk("Homo sapiens"))
+    validate_plan(plan_of(steps), lg, mk(None))          # species not stated: not blocked

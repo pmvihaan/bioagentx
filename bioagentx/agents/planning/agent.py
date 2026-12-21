@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import re
 
-from ...schemas import DatasetProfile, PlanInput, WorkflowPlan
+from ...schemas import DatasetProfile, PlanInput, ResearchTask, WorkflowPlan
 from ...tools.catalog import TOOLS, catalog_for_prompt, missing_required
-from ...tools.panels import PANELS
+from ...tools.panels import PANEL_META, PANELS
 from ..base import LLMAgent, MalformedOutputError
 
 PROMPT = f"""You are the Pipeline Planning Agent for single-cell RNA-seq and conventional ML analysis.
@@ -17,7 +17,7 @@ load_anndata must be first; step ids are short identifiers like s1, s2. Results 
 limitations in the plan. Do not invent dataset properties absent from the profile. Use ONLY parameter names
 listed in each tool's defaults, and override a default only with a stated reason in the rationale. The dataset
 path is supplied at run time: never add path or filename parameters (load_anndata accepts only make_unique).
-For annotate_cell_types prefer panel=<curated panel name> when one matches the species and tissue; otherwise
+For annotate_cell_types prefer panel=<curated panel name> only when its species AND tissue match the task (panels are species-specific); otherwise
 supply markers as {{"label": {{"positive": ["GENE1"], "negative": ["GENE2"]}}}} using canonical gene symbols
 for the stated species and tissue; if neither is possible, omit the step and list it in skipped_steps."""
 
@@ -28,7 +28,15 @@ class PlanValidationError(MalformedOutputError):
     kind = "plan_invalid"
 
 
-def validate_plan(plan: WorkflowPlan, profile: DatasetProfile) -> None:
+_SPECIES = {"human": {"human", "homo sapiens", "h. sapiens"}, "mouse": {"mouse", "mus musculus", "murine", "m. musculus"}}
+
+
+def _species_key(text: str | None) -> str | None:
+    t = (text or "").strip().lower()
+    return next((k for k, names in _SPECIES.items() if t in names), None)
+
+
+def validate_plan(plan: WorkflowPlan, profile: DatasetProfile, task: ResearchTask | None = None) -> None:
     """Deterministic scientific/structural checks. Rejects; never repairs."""
     errs: list[str] = []
     if not plan.steps:
@@ -57,6 +65,11 @@ def validate_plan(plan: WorkflowPlan, profile: DatasetProfile) -> None:
             pn = step.parameters.get("panel")
             if pn and pn not in PANELS:
                 errs.append(f"{step.id}: unknown panel {pn!r}; available: {sorted(PANELS)}")
+            elif pn and task is not None:
+                want, have = _species_key(PANEL_META[pn]["species"]), _species_key(task.species)
+                if have and want != have:
+                    errs.append(f"{step.id}: panel {pn!r} is for {PANEL_META[pn]['species']} but the stated species is "
+                                f"{task.species!r}; supply markers for the correct species or omit annotation")
         for dep in step.depends_on:
             if dep not in seen:
                 errs.append(f"{step.id}: depends_on {dep!r} is not an earlier step")
@@ -124,5 +137,5 @@ class PlanningAgent(LLMAgent[PlanInput, WorkflowPlan]):
     system_prompt = PROMPT
 
     def postprocess(self, out: WorkflowPlan, inp: PlanInput) -> WorkflowPlan:
-        validate_plan(out, inp.profile)
+        validate_plan(out, inp.profile, inp.task)
         return out

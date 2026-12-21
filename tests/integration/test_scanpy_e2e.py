@@ -177,3 +177,24 @@ def test_workflow_on_already_processed_scaled_dataset(tmp_path, synthetic):
     val = ValidationAgent().run(ValidationInput(plan=plan, profile=profile, execution=res,
                                                 expected_outputs=code.expected_outputs, results_dir=str(tmp_path / "out"))).output
     assert val.passed, [(c.name, c.status, c.detail) for c in val.checks]
+
+
+def test_annotation_works_with_mouse_style_gene_symbols(tmp_path, synthetic):
+    from bioagentx.agents.coding import CodingAgent
+    from bioagentx.execution import LocalRunner
+    from bioagentx.schemas import CodingInput, ExecutionRequest, PlanStep, WorkflowPlan
+    a = ad.read_h5ad(synthetic)
+    a.var_names = [g.capitalize() for g in a.var_names]          # Cd3d, Ms4a1, ...
+    path = tmp_path / "mouse_like.h5ad"
+    a.write_h5ad(path)
+    S = lambda i, t, p=None: PlanStep(id=f"s{i}", tool=t, parameters=p or {}, rationale="r")  # noqa: E731
+    panel = {"T_cell": ["CD3D", "CD3E"], "B_cell": ["MS4A1", "CD79A"], "Monocyte": ["CD14", "LYZ"]}   # upper-case panel
+    plan = WorkflowPlan(steps=[S(1, "load_anndata"), S(2, "normalize_total"), S(3, "log1p"),
+                               S(4, "highly_variable_genes", {"n_top_genes": 300}), S(5, "scale"), S(6, "pca", {"n_comps": 20}),
+                               S(7, "neighbors", {"n_pcs": 15}), S(8, "leiden"), S(9, "annotate_cell_types", {"markers": panel})])
+    code = CodingAgent().run(CodingInput(plan=plan)).output
+    res = LocalRunner().execute(ExecutionRequest(code=code.source, dataset_path=str(path),
+                                                 results_dir=str(tmp_path / "out"), timeout_s=300))
+    assert res.status == "success", res.traceback
+    ann = pd.read_csv(tmp_path / "out" / "cluster_annotation_candidates.csv", index_col=0)
+    assert {"T_cell", "B_cell", "Monocyte"} <= set(ann["candidate_label"])

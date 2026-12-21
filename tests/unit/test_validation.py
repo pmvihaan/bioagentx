@@ -16,10 +16,12 @@ TOOLS = ["load_anndata", "pca", "umap", "leiden", "rank_genes_groups", "annotate
 OUTPUTS = ["marker_genes.csv", "cluster_annotation_candidates.csv", "processed.h5ad", "run_metadata.json"]
 
 
-def build(tmp_path, *, nan=False, one_cluster=False, mislabel=False, drop=None, skip_marker_group=False):
+def build(tmp_path, *, lower=False, nan=False, one_cluster=False, mislabel=False, drop=None, skip_marker_group=False):
     rng = np.random.default_rng(0)
     n = 60
     genes = ["CD3D", "NKG7", "G1", "G2"]
+    if lower:
+        genes = [g.capitalize() for g in genes]
     lab = np.array(["0"] * 30 + ["1"] * 30) if not one_cluster else np.array(["0"] * n)
     X = rng.poisson(0.2, (n, 4)).astype(np.float32)
     X[:30, 0] += 3          # cluster 0 = T (CD3D high)
@@ -33,7 +35,7 @@ def build(tmp_path, *, nan=False, one_cluster=False, mislabel=False, drop=None, 
     ad.obsm["X_pca"] = rng.normal(size=(n, 2))
     ad.obsm["X_umap"] = rng.normal(size=(n, 2))
     ad.write_h5ad(tmp_path / "processed.h5ad")
-    rows = [("0", "CD3D", 9.0), ("1", "NKG7", 9.0)]
+    rows = [("0", genes[0], 9.0), ("1", genes[1], 9.0)]
     if skip_marker_group:
         rows = rows[:1]
     pd.DataFrame([{"group": g, "names": nme, "scores": s, "pvals_adj": 0.001, "logfoldchanges": 2.0}
@@ -117,3 +119,9 @@ def test_unloadable_object_fails_and_skips_content_checks(tmp_path):
     checks, rep = run(tmp_path)
     assert checks["processed_object_loadable"].status == "fail" and not rep.passed
     assert "clustering" not in checks and any("skipped" in n for n in rep.notes)
+
+
+def test_label_checks_are_case_insensitive_for_mouse_style_symbols(tmp_path):
+    build(tmp_path, mislabel=True, lower=True)
+    c = run(tmp_path)[0]["label_marker_consistency"]
+    assert c.status == "warn" and "cluster 1 labelled NK but" in c.detail

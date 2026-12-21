@@ -11,7 +11,8 @@ stated by the user goes in missing_info. blocking_missing_info must be EMPTY unl
 into any analysis at all (for example the question is empty or unintelligible, or no objective can be
 identified). Absent species, batch or donor metadata, existing annotations, or tissue details are NOT blocking:
 list them in missing_info and in limitations instead. The dataset path is supplied separately; do not treat it
-as missing. Keep entries short."""
+as missing. Set species and tissue ONLY if the user explicitly stated them, otherwise null.
+Keep entries short."""
 
 
 class ResearchAgent(LLMAgent[ResearchRequest, ResearchTask]):

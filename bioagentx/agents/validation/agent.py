@@ -192,14 +192,14 @@ class ValidationAgent(BaseAgent[ValidationInput, ValidationReport]):
         panel = params.get("markers") or PANELS.get(params.get("panel"), {})
         issues = []
         source = ad.raw if ad.raw is not None else ad
-        names = set(source.var_names)
+        names = {str(n).upper(): n for n in source.var_names}
         for cl, row in ann.iterrows():
             spec = panel.get(row["candidate_label"])
             if spec is None:
                 continue
             pos, neg = (spec.get("positive", []), spec.get("negative", [])) if isinstance(spec, dict) else (spec, [])
             cells = (ad.obs[key].astype(str) == cl).values
-            neg = [g for g in neg if g in names]
+            neg = [names[g.upper()] for g in neg if g.upper() in names]
             if neg:
                 x = source[cells, neg].X
                 x = x.toarray() if hasattr(x, "toarray") else x
@@ -208,8 +208,8 @@ class ValidationAgent(BaseAgent[ValidationInput, ValidationReport]):
                         issues.append(f"cluster {cl} labelled {row['candidate_label']} but {g} detected in {frac:.0%} of its cells")
             if markers is not None and pos:
                 sig = markers[(markers["group"] == cl) & (markers["pvals_adj"] < 0.05) & (markers["logfoldchanges"] > 0)]
-                top = set(sig.nlargest(TOP_MARKERS, "scores")["names"])
-                if not top & set(pos):
+                top = {str(n).upper() for n in sig.nlargest(TOP_MARKERS, "scores")["names"]}
+                if not top & {g.upper() for g in pos}:
                     issues.append(f"cluster {cl} labelled {row['candidate_label']} but none of its panel genes {pos} "
                                   f"are among its top {TOP_MARKERS} markers")
         self._add("label_marker_consistency", "warn" if issues else "pass",

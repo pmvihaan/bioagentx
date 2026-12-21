@@ -96,10 +96,12 @@ sc.get.rank_genes_groups_df(adata, group=None).to_csv(ctx["results_dir"] / "mark
        '''
 panel, cluster_key = params["markers"], params["cluster_key"]
 universe = adata.raw.var_names if adata.raw is not None else adata.var_names
+lookup = {str(n).upper(): n for n in universe}   # case-insensitive symbol matching (e.g. CD3D vs Cd3d)
 labels, score_cols = [], []
 for label, spec in panel.items():
     pos, neg = (list(spec.get("positive", [])), list(spec.get("negative", []))) if isinstance(spec, dict) else (list(spec), [])
-    pos, neg = [g for g in pos if g in universe], [g for g in neg if g in universe]
+    pos = list(dict.fromkeys(lookup[g.upper()] for g in pos if g.upper() in lookup))
+    neg = list(dict.fromkeys(lookup[g.upper()] for g in neg if g.upper() in lookup))
     if not pos:
         print(f"[BIOAGENTX] no positive marker genes present for {label}; skipped", flush=True)
         continue

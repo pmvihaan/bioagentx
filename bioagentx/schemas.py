@@ -31,6 +31,8 @@ class ResearchRequest(_Model):
 class ResearchTask(_Model):
     objective: str
     analysis_type: str
+    species: str | None = None
+    tissue: str | None = None
     dataset_requirements: list[str] = Field(default_factory=list)
     expected_outputs: list[str] = Field(default_factory=list)
     candidate_methods: list[str] = Field(default_factory=list)
