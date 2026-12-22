@@ -1,6 +1,10 @@
-"""Usage: python examples\\run_dataset.py <dataset.h5ad> "<question>" [llm.yaml]"""
+"""Usage: python examples\\run_dataset.py <dataset.h5ad> "<question>" [--name my-run] [--config llm.yaml]
+
+Run folders are named YYYY-MM-DD_HHMM_<name>. Name priority: --name, then a [name: x] tag at the start of the
+question, then a title suggested by the Research Agent, then the dataset file name.
+"""
+import argparse
 import logging
-import sys
 from pathlib import Path
 
 from bioagentx.agents.data import DataAgent
@@ -10,18 +14,23 @@ from bioagentx.execution import LocalRunner
 from bioagentx.llm import load_settings
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
-path, question = sys.argv[1], sys.argv[2]
-cfg = sys.argv[3] if len(sys.argv) > 3 else "llm.yaml"
+ap = argparse.ArgumentParser()
+ap.add_argument("dataset")
+ap.add_argument("question")
+ap.add_argument("--name", default=None, help="short name for this run (used in the results folder name)")
+ap.add_argument("--config", default="llm.yaml")
+a = ap.parse_args()
 
-orch = build_orchestrator(settings=load_settings(cfg), data_agent=DataAgent(), execution_service=LocalRunner(),
+orch = build_orchestrator(settings=load_settings(a.config), data_agent=DataAgent(), execution_service=LocalRunner(),
                           validation_agent=ValidationAgent(), results_root="results")
-state = orch.run(question, path, seed=0)
+state = orch.run(a.question, a.dataset, seed=0, run_name=a.name)
 
 if state.profile:
     p = state.profile
     print(f"\nprofile: {p.n_obs} cells x {p.n_vars} genes, expression_state={p.expression_state}")
     for i in p.issues:
         print("  issue:", i)
+print("run name:", state.run_name, f"(source: {state.run_name_source}, id {state.task_id})")
 print("status:", state.status.value)
 print("stages:", state.stage_status)
 print("errors:", state.errors)

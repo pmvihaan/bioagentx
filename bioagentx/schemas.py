@@ -212,6 +212,10 @@ class RunState(_Model):
     question: str
     dataset_path: str | None = None
     results_dir: str
+    run_name: str | None = None
+    run_name_source: str | None = None   # auto | user
+    run_folder: str | None = None
+    renamed_from: str | None = None
     seed: int = 0
     status: RunStatus = RunStatus.PENDING
     halt_reason: str | None = None

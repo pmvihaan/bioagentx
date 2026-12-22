@@ -11,6 +11,9 @@ from pathlib import Path
 from ..schemas import RunState, RunStatus, utcnow
 from .communication import StageInputError
 from .registry import AgentRegistry
+import re
+
+from .naming import STATE_TAG, auto_folder, finish_suffix, unique_name
 from .state import new_state
 from .workflow import Stage, phase1_workflow
 
@@ -31,8 +34,9 @@ class Orchestrator:
         self.results_root = Path(results_root)
         self.max_comm_retries = max_comm_retries
 
-    def run(self, question: str, dataset_path: str | None = None, *, seed: int = 0) -> RunState:
-        state = new_state(question, dataset_path, self.results_root, seed)
+    def run(self, question: str, dataset_path: str | None = None, *, seed: int = 0,
+            run_name: str | None = None) -> RunState:
+        state = new_state(question, dataset_path, self.results_root, seed, run_name)
         state.status = RunStatus.RUNNING
         log.info("run %s started", state.task_id)
         blocked = False
@@ -47,12 +51,45 @@ class Orchestrator:
                 state.stage_status[stage.name] = "skipped"
                 continue
             ok = self._run_stage(state, stage)
+            if ok and stage.name == "data":
+                self._name_with_state(state)
             if not ok and stage.on_failure == "abort":
                 blocked = aborted = True
             if state.halt_reason:
                 blocked = True
         self._finalise(state, aborted)
         return state
+
+    def _set_folder(self, state: RunState, folder: str) -> None:
+        state.run_name = state.run_folder = folder
+        state.results_dir = str(self.results_root / folder / "outputs")
+
+    def _name_with_state(self, state: RunState) -> None:
+        """Add the data state (raw, scaled, ...) to an automatic name. Nothing is on disk yet at this point."""
+        if state.run_name_source != "auto" or not state.profile or Path(state.results_dir).parent.exists():
+            return
+        stem = Path(state.dataset_path).stem if state.dataset_path else ""
+        self._set_folder(state, auto_folder(self.results_root, stem, STATE_TAG.get(state.profile.expression_state)))
+
+    def _append_outcome(self, state: RunState) -> None:
+        """Append the outcome (cluster count, failed, needs-input) to an automatic name; rename the folder if it exists."""
+        if state.run_name_source != "auto":
+            return
+        m = re.search(r"leiden clusters: (\d+)", state.execution.stdout) if state.execution else None
+        suffix = finish_suffix(state.status.value, int(m.group(1)) if m else None)
+        if not suffix:
+            return
+        old_name = state.run_folder
+        new_name = unique_name(self.results_root, f"{old_name}_{suffix}")
+        old = self.results_root / old_name
+        try:
+            if old.exists():
+                old.rename(self.results_root / new_name)
+        except OSError:
+            log.warning("could not rename %s; keeping the original name", old)
+            return
+        state.renamed_from = old_name
+        self._set_folder(state, new_name)
 
     def _run_stage(self, state: RunState, stage: Stage) -> bool:
         agent = self.registry.get(stage.agent)
@@ -85,9 +122,15 @@ class Orchestrator:
         else:
             state.status = RunStatus.COMPLETED
         state.finished_at = utcnow()
+        self._append_outcome(state)
         out = Path(state.results_dir).parent
         out.mkdir(parents=True, exist_ok=True)
         (out / "run_state.json").write_text(state.model_dump_json(indent=2), encoding="utf-8")
         if state.report:
             (out / "report.md").write_text(state.report.to_markdown(), encoding="utf-8")
+        try:  # the guide is a convenience output: a bug there must never fail a run
+            from ..agents.reporting.guide import build_guide
+            (out / "guide.md").write_text(build_guide(state), encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            log.exception("could not write guide.md")
         log.info("run %s finished: %s", state.task_id, state.status.value)

@@ -1,5 +1,6 @@
 """Real Scanpy execution of generated code on a small synthetic dataset (skipped if scanpy/igraph missing)."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -59,10 +60,10 @@ def test_generated_workflow_runs_with_real_scanpy(tmp_path, synthetic):
     assert not any(f.startswith(".") for f in ex.output_files)
     for f in ["marker_genes.csv", "umap_leiden.png", "processed.h5ad", "cluster_annotation_candidates.csv"]:
         assert f in ex.output_files
-    meta = json.loads((tmp_path / "runs" / st.task_id / "outputs" / "run_metadata.json").read_text())
+    meta = json.loads((Path(st.results_dir) / "run_metadata.json").read_text())
     assert meta["seed"] == 1 and "scanpy" in meta["packages"]
     # planted structure recovered: each leiden cluster maps to one planted group
-    out = tmp_path / "runs" / st.task_id / "outputs"
+    out = Path(st.results_dir)
     adata = ad.read_h5ad(out / "processed.h5ad")
     ct = pd.crosstab(adata.obs["leiden"], adata.obs["truth"])
     assert (ct.max(axis=1) / ct.sum(axis=1)).min() > 0.9
