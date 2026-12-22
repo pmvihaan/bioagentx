@@ -28,14 +28,19 @@ class RunRecord:
     plan_sig: tuple = ()
     duration_s: float = 0.0
     tokens: int = 0
+    live: bool = True
+    failure: str = ""
     labels: object = field(default=None, repr=False)
 
 
-def _record(state: RunState, seed: int, truth_column: str | None) -> RunRecord:
+def _record(state: RunState, seed: int, truth_column: str | None, truth=None, live: bool = True) -> RunRecord:
     rec = RunRecord(seed=seed, status=state.status.value, run_name=state.run_name or state.task_id,
                     plan_sig=plan_signature(state.plan) if state.plan else (),
                     duration_s=(state.finished_at - state.started_at).total_seconds() if state.finished_at else 0.0,
-                    tokens=sum(sum(h.usage.values()) for h in state.history if h.provider != "replay"))
+                    tokens=sum(sum(h.usage.values()) for h in state.history if h.provider != "replay"), live=live)
+    if state.errors:
+        e = state.errors[0]
+        rec.failure = f"{e.get('stage')}:{e.get('kind')}: {str(e.get('message', ''))[:90]}"
     path = Path(state.results_dir) / "processed.h5ad"
     if state.status.value != "completed" or not path.exists():
         return rec
@@ -44,8 +49,9 @@ def _record(state: RunState, seed: int, truth_column: str | None) -> RunRecord:
     if "leiden" in obs:
         rec.labels = obs["leiden"].astype(str)
         rec.n_clusters = int(rec.labels.nunique())
-        if truth_column and truth_column in obs:
-            rec.ari_truth, rec.nmi_truth = ari(obs[truth_column], rec.labels), nmi(obs[truth_column], rec.labels)
+        ref = truth if truth is not None else (obs[truth_column] if truth_column and truth_column in obs else None)
+        if ref is not None:
+            rec.ari_truth, rec.nmi_truth = ari(ref, rec.labels), nmi(ref, rec.labels)
     if "cell_type_candidate" in obs:
         rec.unassigned_frac = float((obs["cell_type_candidate"] == "unassigned").mean())
     return rec
@@ -53,14 +59,15 @@ def _record(state: RunState, seed: int, truth_column: str | None) -> RunRecord:
 
 def run_benchmark(*, dataset: str, question: str, seeds: list[int],
                   make_orchestrator: Callable[[Callable | None], object],
-                  truth_column: str | None = None, freeze_plan: bool = True) -> list[RunRecord]:
+                  truth_column: str | None = None, truth=None, freeze_plan: bool = True) -> list[RunRecord]:
     """make_orchestrator(client_factory_or_None) must return an Orchestrator (None means the live LLM)."""
     records: list[RunRecord] = []
     replay = None
     for i, seed in enumerate(seeds):
-        orch = make_orchestrator(replay) if (freeze_plan and replay) else make_orchestrator(None)
+        live = not (freeze_plan and replay)
+        orch = make_orchestrator(None if live else replay)
         state = orch.run(question, dataset, seed=seed)
-        records.append(_record(state, seed, truth_column))
+        records.append(_record(state, seed, truth_column, truth, live))
         if freeze_plan and replay is None and state.research and state.plan:
             n = len(seeds)
             payload = {"research": state.research.model_dump_json(), "planning": state.plan.model_dump_json()}
@@ -74,7 +81,7 @@ def summarise(records: list[RunRecord]) -> dict:
     between = pairwise_ari(labelings)
     cl = [r.n_clusters for r in done if r.n_clusters is not None]
     return {
-        "runs": len(records), "completed": len(done), "distinct_plans": len({r.plan_sig for r in records if r.plan_sig}),
+        "runs": len(records), "completed": len(done), "live_llm_runs": sum(r.live for r in records), "distinct_plans": len({r.plan_sig for r in records if r.plan_sig}),
         "clusters_min": min(cl, default=None), "clusters_max": max(cl, default=None),
         "ari_truth": mean_sd([r.ari_truth for r in done]), "nmi_truth": mean_sd([r.nmi_truth for r in done]),
         "ari_between_mean": mean_sd(between)[0], "ari_between_min": min(between, default=math.nan),
@@ -91,16 +98,16 @@ def to_markdown(records: list[RunRecord], summary: dict, title: str, freeze_plan
     s = summary
     ms = lambda t: f"{_f(t[0])} +/- {_f(t[1])}"  # noqa: E731
     rows = "\n".join(f"| {r.seed} | {r.status} | {r.run_name} | {r.n_clusters or '-'} | {_f(r.ari_truth)} | {_f(r.nmi_truth)} | "
-                     f"{_f(r.unassigned_frac)} | {r.duration_s:.1f} |" for r in records)
+                     f"{_f(r.unassigned_frac)} | {r.duration_s:.1f} | {r.failure.replace('|', '/')} |" for r in records)
     return f"""# Benchmark: {title}
 
-Mode: {'plan frozen after the first run (seed effect only)' if freeze_plan else 'live LLM on every run (total variability)'}
+Mode: {('plan frozen after the first successful plan (seed effect only); live LLM runs: ' + str(s['live_llm_runs']) + ' of ' + str(s['runs'])) if freeze_plan else 'live LLM on every run (total variability)'}
 
 | Measure | Value |
 |---|---|
 | Runs / completed | {s['runs']} / {s['completed']} |
 | Distinct plans | {s['distinct_plans']} |
-| Clusters (min-max) | {s['clusters_min']}-{s['clusters_max']} |
+| Clusters (min-max) | {('n/a (no Leiden step in the plan)' if s['clusters_min'] is None else str(s['clusters_min']) + '-' + str(s['clusters_max']))} |
 | ARI vs truth (mean +/- sd) | {ms(s['ari_truth'])} |
 | NMI vs truth (mean +/- sd) | {ms(s['nmi_truth'])} |
 | ARI between runs (mean / min) | {_f(s['ari_between_mean'])} / {_f(s['ari_between_min'])} |
@@ -108,8 +115,8 @@ Mode: {'plan frozen after the first run (seed effect only)' if freeze_plan else 
 | Mean run time (s) | {s['duration_s']:.1f} |
 | Total LLM tokens | {s['tokens']} |
 
-| Seed | Status | Run | Clusters | ARI truth | NMI truth | Unassigned | Time (s) |
-|---|---|---|---|---|---|---|---|
+| Seed | Status | Run | Clusters | ARI truth | NMI truth | Unassigned | Time (s) | Failure |
+|---|---|---|---|---|---|---|---|---|
 {rows}
 
 How to read: ARI/NMI of 1 means identical partitions; ARI between runs near 1 means stable results. Truth labels are a
@@ -121,6 +128,6 @@ chose different workflows across runs.
 def to_csv(records: list[RunRecord], path: Path) -> None:
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        w.writerow(["seed", "status", "run", "n_clusters", "ari_truth", "nmi_truth", "unassigned_frac", "duration_s", "tokens"])
+        w.writerow(["seed", "status", "run", "n_clusters", "ari_truth", "nmi_truth", "unassigned_frac", "duration_s", "tokens", "live", "failure"])
         for r in records:
-            w.writerow([r.seed, r.status, r.run_name, r.n_clusters, r.ari_truth, r.nmi_truth, r.unassigned_frac, r.duration_s, r.tokens])
+            w.writerow([r.seed, r.status, r.run_name, r.n_clusters, r.ari_truth, r.nmi_truth, r.unassigned_frac, r.duration_s, r.tokens, r.live, r.failure])

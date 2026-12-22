@@ -58,3 +58,34 @@ def test_frozen_plan_benchmark_over_seeds(tmp_path, dataset):
     assert "ARI between runs" in md and "seed effect only" in md
     to_csv(recs, tmp_path / "b.csv")
     assert len((tmp_path / "b.csv").read_text().splitlines()) == 4
+
+
+def test_failed_first_run_is_reported_and_freezing_starts_at_first_good_plan(tmp_path, dataset):
+    import json
+    steps = json.loads(plan_json())["steps"]
+    steps[2]["parameters"] = {"max_pct_mt": 20, "min_genes": 20, "min_cells": 3}
+    steps[5]["parameters"] = {"n_top_genes": 300}
+    steps[7]["parameters"] = {"n_comps": 20}
+    steps[8]["parameters"] = {"n_pcs": 15}
+    good = {"research": RESEARCH_JSON, "planning": plan_json(steps)}
+    live_calls = []
+
+    def make(factory):
+        if factory is None:
+            live_calls.append(1)
+            bad_first = len(live_calls) == 1
+            f = lambda name: FakeLLMClient(["not json"] if (bad_first and name == "planning") else [good[name]])  # noqa: E731
+        else:
+            f = factory
+        return build_orchestrator(data_agent=DataAgent(), execution_service=LocalRunner(), validation_agent=ValidationAgent(),
+                                  client_factory=f, results_root=tmp_path / "runs")
+
+    truth = ad.read_h5ad(dataset).obs["truth"]
+    recs = run_benchmark(dataset=str(dataset), question=QUESTION, seeds=[0, 1, 2], make_orchestrator=make,
+                         truth=truth, freeze_plan=True)
+    s = summarise(recs)
+    assert [r.status for r in recs] == ["failed", "completed", "completed"] and [r.live for r in recs] == [True, True, False]
+    assert "planning:malformed_output" in recs[0].failure and s["live_llm_runs"] == 2 and s["completed"] == 2
+    assert recs[1].ari_truth is not None and recs[1].ari_truth > 0.9                  # truth passed as a Series
+    md = to_markdown(recs, s, "bench", True)
+    assert "live LLM runs: 2 of 3" in md and "planning:malformed_output" in md

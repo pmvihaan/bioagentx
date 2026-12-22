@@ -1,0 +1,6 @@
+seed,status,run,n_clusters,ari_truth,nmi_truth,unassigned_frac,duration_s,tokens,live,failure
+0,completed,pbmc3k_raw_run01_10-clusters,10,0.644805941264096,0.7930628640843641,0.0,24.335972,5016,True,
+1,completed,pbmc3k_raw_run02_10-clusters,10,0.6394197551680414,0.7951658103736517,0.0,20.629526,0,False,
+2,completed,pbmc3k_raw_run03_10-clusters,10,0.6391569531938205,0.7956004097462867,0.0,20.728739,0,False,
+3,completed,pbmc3k_raw_run04_10-clusters,10,0.6520148333575877,0.795726043027142,0.0,20.861546,0,False,
+4,completed,pbmc3k_raw_run05_10-clusters,10,0.653887618939111,0.7946931771863663,0.0,21.026333,0,False,

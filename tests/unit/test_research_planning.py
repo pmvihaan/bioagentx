@@ -159,3 +159,8 @@ def test_planner_rejects_empty_markers_and_forced_labels():
     msg = bad(base + [step(5, "annotate_cell_types", empty)], lg)
     assert "no positive marker genes" in msg and "below the minimum" in msg
     validate_plan(plan_of(base + [step(5, "annotate_cell_types", {"panel": "pbmc_human", "min_score": 0.4})]), lg)
+
+
+def test_planner_prompt_explains_existing_cluster_columns():
+    from bioagentx.agents.planning.agent import PROMPT
+    assert "exists only if your plan runs a leiden step" in PROMPT and "cluster_key" in PROMPT and "groupby" in PROMPT

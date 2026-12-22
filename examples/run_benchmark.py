@@ -18,6 +18,7 @@ ap.add_argument("dataset")
 ap.add_argument("question")
 ap.add_argument("--seeds", type=int, default=5)
 ap.add_argument("--truth-column", default=None, help="obs column with reference labels (e.g. paul15_clusters)")
+ap.add_argument("--truth-file", default=None, help="another .h5ad whose obs[--truth-column] gives reference labels (cells matched by name)")
 ap.add_argument("--no-freeze", action="store_true", help="call the LLM on every run instead of replaying the first plan")
 ap.add_argument("--config", default="llm.yaml")
 a = ap.parse_args()
@@ -32,8 +33,12 @@ def make(client_factory):
                               results_root=Path("results") / f"benchmark_{stem}")
 
 
+truth = None
+if a.truth_file:
+    import anndata
+    truth = anndata.read_h5ad(a.truth_file, backed="r").obs[a.truth_column].astype(str)
 records = run_benchmark(dataset=a.dataset, question=a.question, seeds=list(range(a.seeds)), make_orchestrator=make,
-                        truth_column=a.truth_column, freeze_plan=not a.no_freeze)
+                        truth_column=a.truth_column, truth=truth, freeze_plan=not a.no_freeze)
 summary = summarise(records)
 md = to_markdown(records, summary, stem, not a.no_freeze)
 out = Path("benchmarks/reports")

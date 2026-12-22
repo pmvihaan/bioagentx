@@ -1,3 +1,4 @@
+"""Usage: python examples\\summarize_runs.py <folder containing run folders>  (shows stage timings and failure reasons)"""
 import json
 import sys
 from pathlib import Path

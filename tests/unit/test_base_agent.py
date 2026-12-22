@@ -82,3 +82,10 @@ def test_transport_error_mapped_and_malformed_not_retried_by_agent():
     assert r.record.error["kind"] == "llm_transport"
     fake2 = FakeLLMClient(["garbage", '{"y": 1}'])
     assert not Echo(fake2).run(In(x=1)).ok and len(fake2.calls) == 1  # no correction loop
+
+
+def test_provider_json_validation_400_is_malformed_output_not_llm_error():
+    err = LLMTransportError('HTTP 400: {"code":"json_validate_failed"}', status=400, retryable=False)
+    assert Echo(FakeLLMClient([err])).run(In(x=1)).record.error["kind"] == "malformed_output"
+    other = LLMTransportError("HTTP 401: bad key", status=401, retryable=False)
+    assert Echo(FakeLLMClient([other])).run(In(x=1)).record.error["kind"] == "llm_error"

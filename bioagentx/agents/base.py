@@ -150,6 +150,8 @@ class LLMAgent(BaseAgent[In, Out]):
         try:
             resp = self.client.complete(messages, json_mode=True)
         except LLMTransportError as exc:
+            if exc.status == 400 and "json_validate_failed" in str(exc):
+                raise MalformedOutputError("the provider rejected the model's output as invalid JSON") from exc
             raise AgentError(str(exc), kind="llm_transport" if exc.retryable else "llm_error") from exc
         except LLMError as exc:
             raise AgentError(str(exc), kind="llm_error") from exc
