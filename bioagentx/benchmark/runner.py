@@ -35,7 +35,7 @@ def _record(state: RunState, seed: int, truth_column: str | None) -> RunRecord:
     rec = RunRecord(seed=seed, status=state.status.value, run_name=state.run_name or state.task_id,
                     plan_sig=plan_signature(state.plan) if state.plan else (),
                     duration_s=(state.finished_at - state.started_at).total_seconds() if state.finished_at else 0.0,
-                    tokens=sum(sum(h.usage.values()) for h in state.history))
+                    tokens=sum(sum(h.usage.values()) for h in state.history if h.provider != "replay"))
     path = Path(state.results_dir) / "processed.h5ad"
     if state.status.value != "completed" or not path.exists():
         return rec
@@ -64,7 +64,7 @@ def run_benchmark(*, dataset: str, question: str, seeds: list[int],
         if freeze_plan and replay is None and state.research and state.plan:
             n = len(seeds)
             payload = {"research": state.research.model_dump_json(), "planning": state.plan.model_dump_json()}
-            replay = lambda name, p=payload, n=n: FakeLLMClient([p[name]] * n)  # noqa: E731
+            replay = lambda name, p=payload, n=n: FakeLLMClient([p[name]] * n, provider="replay", model="replay")  # noqa: E731
     return records
 
 

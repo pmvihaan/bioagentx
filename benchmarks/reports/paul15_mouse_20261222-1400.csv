@@ -1,0 +1,6 @@
+seed,status,run,n_clusters,ari_truth,nmi_truth,unassigned_frac,duration_s,tokens
+0,completed,paul15-mouse_raw_run01_12-clusters,12,0.34884973648924983,0.5858558299285381,,18.605646,5721
+1,completed,paul15-mouse_raw_run02_11-clusters,11,0.36438456200440067,0.5836410987432775,,13.424079,1099
+2,completed,paul15-mouse_raw_run03_12-clusters,12,0.34676471967351835,0.5850780273333249,,15.810018,1099
+3,completed,paul15-mouse_raw_run04_12-clusters,12,0.3336881046832294,0.57625709150872,,17.76972,1099
+4,completed,paul15-mouse_raw_run05_11-clusters,11,0.3159160475972672,0.5554825428107041,,14.351773,1099

@@ -1,0 +1,6 @@
+seed,status,run,n_clusters,ari_truth,nmi_truth,unassigned_frac,duration_s,tokens
+0,failed,pbmc3k-processed_scaled_run01_failed,,,,,4.144641,4848
+1,failed,pbmc3k-processed_scaled_run02_failed,,,,,12.381473,1300
+2,failed,pbmc3k-processed_scaled_run03_failed,,,,,19.577183,4848
+3,failed,pbmc3k-processed_scaled_run04_failed,,,,,32.445487,4848
+4,completed,pbmc3k-processed_scaled_run05,,,,0.0,44.551814,5088
