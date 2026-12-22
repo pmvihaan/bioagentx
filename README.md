@@ -74,6 +74,14 @@ results/<run name>/
 - Cell-type labels agree with Scanpy's reference PBMC3k labels for about 94-95% of comparable cells (consistency with another heuristic pipeline, not ground truth).
 - The data-state logic makes the planner skip normalisation, QC and scaling for already-processed data.
 
+## Benchmarking robustness
+
+```bash
+python examples/run_benchmark.py data/paul15_mouse.h5ad "Analyse this mouse bone marrow myeloid progenitor dataset, identify cell populations and marker genes." --seeds 5 --truth-column paul15_clusters
+```
+
+Repeats the run over seeds and writes a table (ARI/NMI against reference labels, run-to-run stability, unassigned rate, plan variation, tokens) to `benchmarks/reports/`. By default the first run's plan is replayed so only the seed varies; add `--no-freeze` to call the LLM every time. See `benchmarks/PROTOCOL.md` for comparing against human analysts.
+
 ## Limitations
 
 - The PBMC marker panel is curated from canonical markers and needs expert review before scientific use.
