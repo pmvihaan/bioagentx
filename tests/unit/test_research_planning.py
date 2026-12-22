@@ -150,3 +150,12 @@ def test_panel_species_mismatch_rejected_and_match_or_unknown_allowed():
         validate_plan(plan_of(steps), lg, mk("Mus musculus"))
     validate_plan(plan_of(steps), lg, mk("Homo sapiens"))
     validate_plan(plan_of(steps), lg, mk(None))          # species not stated: not blocked
+
+
+def test_planner_rejects_empty_markers_and_forced_labels():
+    base = [step(1, "load_anndata"), step(2, "pca"), step(3, "neighbors"), step(4, "leiden")]
+    lg = pbmc_profile(expression_state="log_normalized")
+    empty = {"markers": {"unknown": {"positive": [], "negative": []}}, "min_score": 0.0}
+    msg = bad(base + [step(5, "annotate_cell_types", empty)], lg)
+    assert "no positive marker genes" in msg and "below the minimum" in msg
+    validate_plan(plan_of(base + [step(5, "annotate_cell_types", {"panel": "pbmc_human", "min_score": 0.4})]), lg)

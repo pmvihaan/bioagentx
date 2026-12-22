@@ -1,6 +1,17 @@
+# environments and caches
 .venv/
-results/
-data/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+.idea/
+.vscode/
+
+# secrets and local config (never commit)
 llm.yaml
 .env
-__pycache__/
+
+# data and outputs
+data/
+results/
+*.h5ad
+*.tar.gz

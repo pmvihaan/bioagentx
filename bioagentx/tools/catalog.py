@@ -113,7 +113,7 @@ for label, spec in panel.items():
     adata.obs[f"score_{label}"] = score
     labels.append(label)
     score_cols.append(f"score_{label}")
-adata.obs.drop(columns=[c for c in ("_pos", "_neg") if c in adata.obs], inplace=True)
+adata.obs = adata.obs.drop(columns=[c for c in ("_pos", "_neg") if c in adata.obs])
 if not labels:
     raise ValueError("none of the supplied marker sets overlap with the dataset genes")
 table = adata.obs.groupby(cluster_key, observed=True)[score_cols].mean()
@@ -151,8 +151,20 @@ REQUIRED_ANY = {"annotate_cell_types": (("markers", "panel"),)}
 
 
 def missing_required(tool: str, params: dict) -> list[str]:
-    return [f"{tool} requires one of parameters {list(g)}" for g in REQUIRED_ANY.get(tool, ())
-            if not any(params.get(k) not in (None, {}, []) for k in g)]
+    """Parameter problems that make a step unusable: missing required groups, empty marker sets, forced-label thresholds."""
+    out = [f"{tool} requires one of parameters {list(g)}" for g in REQUIRED_ANY.get(tool, ())
+           if not any(params.get(k) not in (None, {}, []) for k in g)]
+    if tool == "annotate_cell_types":
+        markers = params.get("markers")
+        if markers:
+            pos = [(s.get("positive", []) if isinstance(s, dict) else s) for s in markers.values()] if isinstance(markers, dict) else []
+            if not any(pos):
+                out.append("annotate_cell_types: markers contain no positive marker genes (empty sets are not allowed; omit the step instead)")
+        for k in ("min_score", "min_margin"):
+            v, d = params.get(k), TOOLS[tool].defaults[k]
+            if v is not None and v < d:
+                out.append(f"annotate_cell_types: {k}={v} is below the minimum {d}; thresholds may be raised but not lowered to force labels")
+    return out
 
 
 def catalog_for_prompt() -> str:

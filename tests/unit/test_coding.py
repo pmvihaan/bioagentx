@@ -105,3 +105,10 @@ def test_panel_errors():
 
 def test_positive_negative_marker_dict_accepted():
     assert _annot({"markers": {"NK": {"positive": ["NKG7"], "negative": ["CD3D"]}}}).ok
+
+
+def test_empty_marker_sets_and_lowered_thresholds_rejected_by_coder():
+    assert "no positive marker genes" in _annot({"markers": {"unknown": {"positive": [], "negative": []}}}).record.error["message"]
+    assert "no positive marker genes" in _annot({"markers": {"x": []}}).record.error["message"]
+    assert "below the minimum" in _annot({"panel": "pbmc_human", "min_score": 0.0}).record.error["message"]
+    assert _annot({"panel": "pbmc_human", "min_score": 0.5, "min_margin": 0.3}).ok          # raising is allowed

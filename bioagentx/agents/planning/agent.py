@@ -19,7 +19,7 @@ listed in each tool's defaults, and override a default only with a stated reason
 path is supplied at run time: never add path or filename parameters (load_anndata accepts only make_unique).
 For annotate_cell_types prefer panel=<curated panel name> only when its species AND tissue match the task (panels are species-specific); otherwise
 supply markers as {{"label": {{"positive": ["GENE1"], "negative": ["GENE2"]}}}} using canonical gene symbols
-for the stated species and tissue; if neither is possible, omit the step and list it in skipped_steps."""
+for the stated species and tissue; if neither is possible, omit the step and list it in skipped_steps. Never supply empty marker lists, and never lower min_score or min_margin to force labels: leaving clusters 'unassigned' is the correct outcome."""
 
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
