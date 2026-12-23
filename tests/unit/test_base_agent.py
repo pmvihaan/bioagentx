@@ -89,3 +89,7 @@ def test_provider_json_validation_400_is_malformed_output_not_llm_error():
     assert Echo(FakeLLMClient([err])).run(In(x=1)).record.error["kind"] == "malformed_output"
     other = LLMTransportError("HTTP 401: bad key", status=401, retryable=False)
     assert Echo(FakeLLMClient([other])).run(In(x=1)).record.error["kind"] == "llm_error"
+
+
+def test_reasoning_tags_are_stripped_before_json_parsing():
+    assert parse_json_object('<think>maybe {"y": 99}</think>\n{"y": 1}') == {"y": 1}

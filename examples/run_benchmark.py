@@ -21,6 +21,7 @@ ap.add_argument("--truth-column", default=None, help="obs column with reference 
 ap.add_argument("--truth-file", default=None, help="another .h5ad whose obs[--truth-column] gives reference labels (cells matched by name)")
 ap.add_argument("--no-freeze", action="store_true", help="call the LLM on every run instead of replaying the first plan")
 ap.add_argument("--config", default="llm.yaml")
+ap.add_argument("--pause", type=float, default=0.0, help="seconds to wait between runs")
 a = ap.parse_args()
 
 stem = Path(a.dataset).stem
@@ -38,7 +39,7 @@ if a.truth_file:
     import anndata
     truth = anndata.read_h5ad(a.truth_file, backed="r").obs[a.truth_column].astype(str)
 records = run_benchmark(dataset=a.dataset, question=a.question, seeds=list(range(a.seeds)), make_orchestrator=make,
-                        truth_column=a.truth_column, truth=truth, freeze_plan=not a.no_freeze)
+                        truth_column=a.truth_column, truth=truth, freeze_plan=not a.no_freeze, pause_s=a.pause)
 summary = summarise(records)
 md = to_markdown(records, summary, stem, not a.no_freeze)
 out = Path("benchmarks/reports")

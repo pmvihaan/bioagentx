@@ -100,7 +100,7 @@ _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 
 def parse_json_object(text: str) -> dict:
     """Extract a single JSON object from model text (tolerates code fences / surrounding prose)."""
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)   # reasoning models may prefix their thoughts
     cleaned = _FENCE.sub("", text.strip())
     try:
         data = json.loads(cleaned)

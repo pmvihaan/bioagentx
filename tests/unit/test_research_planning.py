@@ -136,8 +136,8 @@ def test_annotation_and_plot_key_checks():
     base = [step(1, "load_anndata"), step(2, "pca"), step(3, "neighbors"), step(4, "umap")]
     lg = pbmc_profile(expression_state="log_normalized")
     assert "needs cluster column 'leiden'" in bad(base + [step(5, "annotate_cell_types", {"panel": "pbmc_human"})], lg)
-    assert "cannot colour by 'cell_type_candidate'" in bad(base + [step(5, "plot_umap", {"color": ["cell_type_candidate"]})], lg)
-    assert "cannot colour by 'leiden'" in bad(base + [step(5, "plot_umap", {"color": ["leiden"]})], lg)
+    assert "cannot colour by ['cell_type_candidate']" in bad(base + [step(5, "plot_umap", {"color": ["cell_type_candidate"]})], lg)
+    assert "cannot colour by ['leiden']" in bad(base + [step(5, "plot_umap", {"color": ["leiden"]})], lg)
 
 
 def test_panel_species_mismatch_rejected_and_match_or_unknown_allowed():
@@ -164,3 +164,11 @@ def test_planner_rejects_empty_markers_and_forced_labels():
 def test_planner_prompt_explains_existing_cluster_columns():
     from bioagentx.agents.planning.agent import PROMPT
     assert "exists only if your plan runs a leiden step" in PROMPT and "cluster_key" in PROMPT and "groupby" in PROMPT
+
+
+def test_plot_color_must_be_an_existing_or_created_column():
+    base = [step(1, "load_anndata"), step(2, "pca"), step(3, "neighbors"), step(4, "umap"), step(5, "leiden")]
+    lg = pbmc_profile(expression_state="log_normalized")
+    assert "cannot colour by ['cell_type']" in bad(base + [step(6, "plot_umap", {"color": ["leiden", "cell_type"]})], lg)
+    assert "cannot colour by ['CD3D']" in bad(base + [step(6, "plot_umap", {"color": ["CD3D"]})], lg)
+    validate_plan(plan_of(base + [step(6, "plot_umap", {"color": ["leiden", "batch"]})]), pbmc_profile(expression_state="log_normalized", obs_columns=["batch"]))

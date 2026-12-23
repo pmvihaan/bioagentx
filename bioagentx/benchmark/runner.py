@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import math
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -59,11 +60,14 @@ def _record(state: RunState, seed: int, truth_column: str | None, truth=None, li
 
 def run_benchmark(*, dataset: str, question: str, seeds: list[int],
                   make_orchestrator: Callable[[Callable | None], object],
-                  truth_column: str | None = None, truth=None, freeze_plan: bool = True) -> list[RunRecord]:
+                  truth_column: str | None = None, truth=None, freeze_plan: bool = True,
+                  pause_s: float = 0.0) -> list[RunRecord]:
     """make_orchestrator(client_factory_or_None) must return an Orchestrator (None means the live LLM)."""
     records: list[RunRecord] = []
     replay = None
     for i, seed in enumerate(seeds):
+        if i and pause_s:
+            time.sleep(pause_s)
         live = not (freeze_plan and replay)
         orch = make_orchestrator(None if live else replay)
         state = orch.run(question, dataset, seed=seed)

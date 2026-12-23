@@ -19,7 +19,7 @@ listed in each tool's defaults, and override a default only with a stated reason
 path is supplied at run time: never add path or filename parameters (load_anndata accepts only make_unique).
 For annotate_cell_types prefer panel=<curated panel name> only when its species AND tissue match the task (panels are species-specific); otherwise
 supply markers as {{"label": {{"positive": ["GENE1"], "negative": ["GENE2"]}}}} using canonical gene symbols
-for the stated species and tissue; if neither is possible, omit the step and list it in skipped_steps. The column 'leiden' exists only if your plan runs a leiden step. If the dataset already has a cluster column (see obs_columns, e.g. 'louvain') and you do not run leiden, set cluster_key (annotate_cell_types), groupby (rank_genes_groups) and color (plot_umap) to that existing column. Never supply empty marker lists, and never lower min_score or min_margin to force labels: leaving clusters 'unassigned' is the correct outcome."""
+for the stated species and tissue; if neither is possible, omit the step and list it in skipped_steps. The column 'leiden' exists only if your plan runs a leiden step. If the dataset already has a cluster column (see obs_columns, e.g. 'louvain') and you do not run leiden, set cluster_key (annotate_cell_types), groupby (rank_genes_groups) and color (plot_umap) to that existing column. plot_umap color must be an existing obs column or one this plan creates (leiden, cell_type_candidate); gene names are not supported. Never supply empty marker lists, and never lower min_score or min_margin to force labels: leaving clusters 'unassigned' is the correct outcome."""
 
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
@@ -87,11 +87,16 @@ def validate_plan(plan: WorkflowPlan, profile: DatasetProfile, task: ResearchTas
             elif ck not in profile.obs_columns:
                 errs.append(f"{step.id}: cluster_key {ck!r} not in dataset obs columns")
         if step.tool == "plot_umap":
-            for key in step.parameters.get("color", ["leiden"]):
-                if key == "leiden" and "leiden" not in tools_before and "leiden" not in provided:
-                    errs.append(f"{step.id}: cannot colour by 'leiden' (no such column and no leiden step)")
-                if key == "cell_type_candidate" and "annotate_cell_types" not in tools_before:
-                    errs.append(f"{step.id}: cannot colour by 'cell_type_candidate' without annotate_cell_types")
+            allowed = set(profile.obs_columns)
+            if "leiden" in tools_before:
+                allowed.add("leiden")
+            if "annotate_cell_types" in tools_before:
+                allowed.add("cell_type_candidate")
+            if "qc_metrics" in tools_before:
+                allowed |= {"n_genes_by_counts", "total_counts", "pct_counts_mt"}
+            missing = [k for k in step.parameters.get("color", ["leiden"]) if k not in allowed]
+            if missing:
+                errs.append(f"{step.id}: cannot colour by {missing}; available columns: {sorted(allowed)}")
         if i == 0 and step.tool != "load_anndata":
             errs.append("first step must be load_anndata")
         if step.tool == "filter_cells_genes" and step.parameters.get("max_pct_mt") is not None \

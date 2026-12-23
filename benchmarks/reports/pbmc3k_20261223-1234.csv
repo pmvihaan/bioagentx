@@ -1,0 +1,6 @@
+seed,status,run,n_clusters,ari_truth,nmi_truth,unassigned_frac,duration_s,tokens,live,failure
+0,completed,pbmc3k_raw_run14_10-clusters,10,0.644805941264096,0.7930628640843641,0.0,25.811036,4604,True,
+1,completed,pbmc3k_raw_run15_10-clusters,10,0.6394197551680414,0.7951658103736517,0.0,25.998157,4605,True,
+2,completed,pbmc3k_raw_run16_10-clusters,10,0.6391569531938205,0.7956004097462867,0.0,28.462491,4634,True,
+3,failed,pbmc3k_run03_failed,,,,,123.705574,0,True,research:llm_transport: HTTP 429 after 7 attempts
+4,completed,pbmc3k_raw_run17_10-clusters,10,0.653887618939111,0.7946931771863663,0.0,59.687044,4596,True,
