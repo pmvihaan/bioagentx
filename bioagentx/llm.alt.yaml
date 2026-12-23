@@ -1,0 +1,11 @@
+default:
+  provider: openai_compat
+  base_url: https://api.groq.com/openai/v1
+  model: qwen/qwen3.8-27b
+  api_key_env: GROQ_API_KEY
+  temperature: 0.0
+  max_tokens: 8192
+  timeout_s: 180
+  max_retries: 3
+agents:
+  planning: {max_tokens: 12288}

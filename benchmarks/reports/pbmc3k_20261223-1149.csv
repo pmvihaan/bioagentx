@@ -1,0 +1,6 @@
+seed,status,run,n_clusters,ari_truth,nmi_truth,unassigned_frac,duration_s,tokens,live,failure
+0,completed,pbmc3k_raw_run06_10-clusters,10,0.644805941264096,0.7930628640843641,0.0,37.850008,4949,True,
+1,completed,pbmc3k_raw_run07_10-clusters,10,0.6394197551680414,0.7951658103736517,0.0,24.129735,5098,True,
+2,completed,pbmc3k_raw_run08_10-clusters,10,0.6391569531938205,0.7956004097462867,0.0,28.380309,4857,True,
+3,completed,pbmc3k_raw_run09_10-clusters,10,0.6520148333575877,0.795726043027142,0.0,30.830044,4857,True,
+4,failed,pbmc3k_raw_run10_failed,,,,,25.567809,5477,True,execution:execution_failure: workflow failure at step s14
