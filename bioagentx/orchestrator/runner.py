@@ -15,7 +15,7 @@ import re
 
 from .naming import STATE_TAG, auto_folder, finish_suffix, unique_name
 from .state import new_state
-from .workflow import Stage, phase1_workflow
+from .workflow import Stage, default_workflow
 
 log = logging.getLogger("bioagentx.orchestrator")
 RETRYABLE_KINDS = {"llm_transport"}
@@ -25,7 +25,7 @@ class Orchestrator:
     def __init__(self, registry: AgentRegistry, workflow: list[Stage] | None = None, *,
                  results_root: str | Path = "results", max_comm_retries: int = 1):
         self.registry = registry
-        self.workflow = workflow or phase1_workflow()
+        self.workflow = workflow or default_workflow()
         names = [s.name for s in self.workflow]
         if len(set(names)) != len(names):
             raise ValueError("workflow stage names must be unique")

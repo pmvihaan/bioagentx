@@ -1,103 +1,111 @@
 # BioAgentX
 
-A multi-agent system that turns a plain-English biology question and a single-cell RNA-seq dataset (`.h5ad`) into a planned, executed, validated and documented analysis. Orchestration is a small, custom Python engine: no LangGraph, LangChain, CrewAI or AutoGen.
+BioAgentX takes a plain-English question and a single-cell RNA-seq dataset (`.h5ad`) and produces a Scanpy analysis: a plan, a generated script, the results, a validation report and a write-up. A language model decides which steps to run; everything that touches the data is ordinary, tested code. Orchestration is a small custom engine, with no agent framework.
 
-> Status: working Phase 1 prototype. Verified end to end on PBMC3k (raw and already-processed) with a live LLM. Not yet validated beyond PBMC. The self-reflection / auto-correction phase is intentionally not implemented.
+It is a research prototype. It has been tested on PBMC3k and one mouse dataset with two open models, and it is not meant for clinical use.
 
 ## How it works
 
+```mermaid
+flowchart TD
+    A[Question + .h5ad file] --> B[Research: LLM]
+    B -->|essential information missing| H[Stop: needs input]
+    B --> C[Data inspection: code]
+    C --> D[Planning: LLM + rule checks]
+    D -->|plan breaks a rule| F
+    D --> E[Code generation: templates]
+    E --> G[Execution: subprocess]
+    G -->|success| V[Validation: code]
+    G -->|failure| F
+    V --> F[Reporting: code]
+    H --> F
+    F --> O[report.md, guide.md, run_state.json, outputs/]
 ```
-question + .h5ad
-   |
-   v
-Research (LLM) -> Data (code) -> Planning (LLM + rule checker) -> Coding (templates)
-   -> Execution (subprocess) -> Validation (code) -> Reporting (code)
-```
 
-| Stage | Type | Role |
-|---|---|---|
-| Research | LLM | Structures the question: objective, expected outputs, missing information, limitations |
-| Data | code | Inspects the file; infers whether data is raw, normalised, log-normalised or scaled; flags quality issues |
-| Planning | LLM + validator | Chooses and orders steps; a deterministic validator rejects invalid plans (never repairs them) |
-| Coding | code | Generates `workflow.py` from vetted Scanpy templates, one function per step |
-| Execution | subprocess | Runs the script once; captures output, traceback, failed step, versions |
-| Validation | code | Checks files, values, clusters, marker tables and label consistency |
-| Reporting | code | Writes the report and a plain-language guide from recorded results only |
+| Stage | What it does |
+|---|---|
+| Research | Turns the question into a goal, expected outputs, missing information and limitations |
+| Data | Reads the file and works out whether it holds raw counts, normalised, log-normalised or scaled values, and flags quality problems |
+| Planning | Chooses and orders analysis steps and skips the ones the data does not need. A rule checker rejects invalid plans instead of repairing them |
+| Coding | Fills pre-written Scanpy templates, one function per step, with a fixed seed |
+| Execution | Runs the script once and records output, errors, the failed step and package versions |
+| Validation | Checks files, numeric values, clusters, marker tables and label consistency |
+| Reporting | Writes the report and a plain-language guide from the recorded results only |
 
-Design choices: agents exchange typed Pydantic objects and see only what they need; only communication failures are retried; malformed model output is an error, not a retry; no code is written by an LLM; no step is applied blindly (data state decides which steps run).
+Agents pass typed objects through a shared run state. Each stage runs once, only API failures are retried, and every call is logged.
 
-## Quick start
+## Install
 
-Requires Python 3.10+ (tested on 3.12).
+Python 3.10 or newer (developed on 3.12).
 
 ```bash
-git clone https://github.com/<your-username>/bioagentx.git
+git clone https://github.com/pmvihaan/bioagentx.git
 cd bioagentx
 python -m venv .venv
-# Windows (cmd):   .venv\Scripts\activate
-# macOS / Linux:   source .venv/bin/activate
+.venv\Scripts\activate          # macOS / Linux: source .venv/bin/activate
 pip install -e ".[dev,bio]"
-pytest                      # about 140 tests; the Scanpy ones take a minute or two
+pytest
 ```
 
-Configure an OpenAI-compatible LLM:
+Copy `llm.example.yaml` to `llm.yaml`, set the model and endpoint, and export the key it names (any OpenAI-compatible API works):
 
 ```bash
-cp llm.example.yaml llm.yaml        # Windows: copy llm.example.yaml llm.yaml
-# edit base_url and model in llm.yaml, then set the key for this session:
-# Windows (cmd):   set GROQ_API_KEY=your_key
-# macOS / Linux:   export GROQ_API_KEY=your_key
+set GROQ_API_KEY=<your key>     # macOS / Linux: export GROQ_API_KEY=<your key>
 ```
 
-Run an analysis:
+## Run
 
 ```bash
-python -c "import scanpy as sc; sc.datasets.pbmc3k().write_h5ad('data/pbmc3k.h5ad')"   # create data/ first
+mkdir data
+python -c "import scanpy as sc; sc.datasets.pbmc3k().write_h5ad('data/pbmc3k.h5ad')"
 python examples/run_dataset.py data/pbmc3k.h5ad "Analyse this human PBMC single-cell RNA-seq dataset (10x Genomics, single sample), identify cell populations, generate UMAP visualisations and identify marker genes."
 ```
 
-## Outputs
-
-Each run gets a folder named `<dataset>_<data state>_run<NN>_<outcome>`, for example `pbmc3k_raw_run02_8-clusters` or `pbmc3k_raw_run03_failed`. Use `--name my-run` for an exact name.
+Each run gets a folder named `<dataset>_<data state>_run<NN>_<outcome>`, for example `pbmc3k_raw_run02_10-clusters`. Pass `--name` for a fixed name.
 
 ```
-results/<run name>/
-  report.md          technical report (methods, parameters, validation, limitations)
-  guide.md           plain-language walkthrough for first-time users
-  run_state.json     full log: every agent's input, output, timing, model, tokens
-  outputs/           workflow.py, marker_genes.csv, umap_*.png, cluster_annotation_candidates.csv, processed.h5ad, ...
+results/<run>/
+  report.md        methods, parameters, validation, limitations
+  guide.md         plain-language walkthrough for newcomers
+  run_state.json   full log: inputs, outputs, timings, model and token use per agent
+  outputs/         workflow.py, marker_genes.csv, UMAP images, label table, processed.h5ad
 ```
 
-## Evidence so far
+## Results so far
 
-- Raw and processed PBMC3k run end to end with a live model.
-- Cell-type labels agree with Scanpy's reference PBMC3k labels for about 94-95% of comparable cells (consistency with another heuristic pipeline, not ground truth).
-- The data-state logic makes the planner skip normalisation, QC and scaling for already-processed data.
+| Dataset | Reference labels | ARI | NMI | ARI between runs |
+|---|---|---|---|---|
+| PBMC3k raw, gpt-oss-20b, 5 seeds | Scanpy `louvain` (8 groups) | 0.64 | 0.80 | 0.90 |
+| PBMC3k raw, qwen3.8-27b, 4 of 5 runs finished | same | 0.64 | 0.80 | 0.90 |
+| Paul15 mouse bone marrow, 5 seeds | author clusters (19) | 0.34 | 0.58 | 0.70 |
 
-## Benchmarking robustness
+- The five runs per row use seeds 0 to 4. The Qwen run lost one seed to an API rate limit.
+- The model choice made no visible difference to clustering quality. The seed does.
+- Cell-type labels from the curated PBMC panel agree with Scanpy's reference labels for about 94 to 95% of cells.
+- The reference labels are themselves heuristic, so these numbers measure agreement, not accuracy. Paul15 is a continuous differentiation trajectory, so a low ARI is expected.
 
-```bash
-python examples/run_benchmark.py data/paul15_mouse.h5ad "Analyse this mouse bone marrow myeloid progenitor dataset, identify cell populations and marker genes." --seeds 5 --truth-column paul15_clusters
-```
-
-Repeats the run over seeds and writes a table (ARI/NMI against reference labels, run-to-run stability, unassigned rate, plan variation, tokens) to `benchmarks/reports/`. By default the first run's plan is replayed so only the seed varies; add `--no-freeze` to call the LLM every time. See `benchmarks/PROTOCOL.md` for comparing against human analysts.
+`examples/run_benchmark.py` repeats a run over seeds and writes reports to `benchmarks/reports/`. `benchmarks/PROTOCOL.md` describes how to compare against human analysts.
 
 ## Limitations
 
-- The PBMC marker panel is curated from canonical markers and needs expert review before scientific use.
-- Cell-type labels are heuristic hypotheses; clusters without clear evidence are left `unassigned`.
-- `LocalRunner` is not a sandbox (separate process, minimal environment, timeout, optional memory limit on POSIX).
-- No batch correction, multi-sample integration or non-`.h5ad` input yet.
-- LLM planning can vary between runs; the exact plan is recorded in `run_state.json`.
+- The PBMC marker panel uses canonical markers and needs expert review. Cell-type names are hypotheses, and clusters without clear evidence stay `unassigned`.
+- Only PBMC (human) has a built-in panel. For other species or tissues annotation is skipped.
+- Execution is a subprocess with a timeout, not a sandbox.
+- Input is `.h5ad` only. There is no batch correction or multi-sample integration.
+- The planner can vary between runs. The plan actually used is saved in `run_state.json`.
 
-## Roadmap
+## Future work
 
-Benchmark against independent ground truth and human analysts; more species and tissue panels; hardened execution; shared contracts with a second developer; self-correction phase.
+- Expert-reviewed marker panels for more tissues and species.
+- Harder benchmarks (batch effects, finer cell types) and a comparison with human analysts.
+- 10x matrix input and multi-sample integration.
+- A sandboxed execution environment.
+- Using the logged step failures to attempt automatic repair.
 
-## Project layout
+## Data and credits
 
-```
-bioagentx/   llm/  agents/  orchestrator/  tools/  execution/  mocks/
-tests/       unit/  integration/
-examples/    run_dataset.py  inspect_run.py
-```
+Examples use the 10x Genomics PBMC3k dataset (CC BY 4.0) and the Paul et al. 2015 mouse bone marrow dataset, both loaded through Scanpy. The analysis relies on Scanpy and AnnData.
+
+## Licence
+
+MIT, see `LICENSE`.

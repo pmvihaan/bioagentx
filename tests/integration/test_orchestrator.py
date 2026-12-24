@@ -7,7 +7,7 @@ import pytest
 from bioagentx.app import build_orchestrator
 from bioagentx.llm import FakeLLMClient, LLMTransportError
 from bioagentx.mocks import MockDataAgent, MockExecutionService, MockValidationAgent, pbmc_profile
-from bioagentx.orchestrator import AgentRegistry, Orchestrator, Stage, phase1_workflow
+from bioagentx.orchestrator import AgentRegistry, Orchestrator, Stage, default_workflow
 from bioagentx.schemas import ExecutionResult, RunStatus, ValidationCheck, ValidationReport
 from tests.conftest import QUESTION, RESEARCH_JSON, plan_json
 
@@ -117,7 +117,7 @@ def test_transport_failure_retries_are_bounded(tmp_path):
 
 def test_workflow_validation_unique_names_and_registered_agents(tmp_path):
     orch, *_ = make(tmp_path)
-    wf = phase1_workflow()
+    wf = default_workflow()
     with pytest.raises(ValueError):
         Orchestrator(orch.registry, wf + [wf[0]])
     with pytest.raises(KeyError):

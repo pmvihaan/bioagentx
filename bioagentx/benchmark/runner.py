@@ -67,7 +67,7 @@ def run_benchmark(*, dataset: str, question: str, seeds: list[int],
     replay = None
     for i, seed in enumerate(seeds):
         if i and pause_s:
-            time.sleep(pause_s)
+            time.sleep(pause_s)          # eases provider rate limits between live runs
         live = not (freeze_plan and replay)
         orch = make_orchestrator(None if live else replay)
         state = orch.run(question, dataset, seed=seed)

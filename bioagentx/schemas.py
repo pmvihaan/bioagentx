@@ -1,7 +1,4 @@
-"""Phase-1 data models passed between agents.
-
-Deliberately simple and local; the shared-contract layer is to be reconciled later.
-"""
+"""Data models passed between agents and stored in the run state."""
 from __future__ import annotations
 
 from datetime import datetime, timezone

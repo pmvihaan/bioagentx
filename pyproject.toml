@@ -1,13 +1,25 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "bioagentx"
 version = "0.1.0"
-description = "Custom-orchestrated multi-agent bioinformatics system (Phase 1)"
+description = "Multi-agent pipeline that turns a question and a single-cell RNA-seq dataset into a documented Scanpy analysis"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Vihaan"}]
+keywords = ["bioinformatics", "single-cell", "scanpy", "llm", "agents"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
 requires-python = ">=3.10"
 dependencies = ["pydantic>=2.5", "pyyaml>=6"]
+
+[project.urls]
+Repository = "https://github.com/pmvihaan/bioagentx"
 
 [project.optional-dependencies]
 # Needed only to RUN generated workflows (not to import/test bioagentx itself)

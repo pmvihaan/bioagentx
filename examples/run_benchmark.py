@@ -20,8 +20,8 @@ ap.add_argument("--seeds", type=int, default=5)
 ap.add_argument("--truth-column", default=None, help="obs column with reference labels (e.g. paul15_clusters)")
 ap.add_argument("--truth-file", default=None, help="another .h5ad whose obs[--truth-column] gives reference labels (cells matched by name)")
 ap.add_argument("--no-freeze", action="store_true", help="call the LLM on every run instead of replaying the first plan")
+ap.add_argument("--pause", type=float, default=0.0, help="seconds to wait between runs (use 20-60 if you hit HTTP 429)")
 ap.add_argument("--config", default="llm.yaml")
-ap.add_argument("--pause", type=float, default=0.0, help="seconds to wait between runs")
 a = ap.parse_args()
 
 stem = Path(a.dataset).stem

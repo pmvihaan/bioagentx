@@ -1,4 +1,4 @@
-"""Mocks for Developer 2's components (Data Agent, Execution Service, Validation Agent)."""
+"""Test stand-ins for the data agent, execution service and validation agent."""
 from __future__ import annotations
 
 from typing import Callable

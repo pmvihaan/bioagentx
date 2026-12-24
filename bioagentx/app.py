@@ -1,4 +1,4 @@
-"""Convenience wiring for the Phase-1 system."""
+"""Builds a ready-to-run orchestrator from the agents and LLM settings."""
 from __future__ import annotations
 
 from typing import Callable

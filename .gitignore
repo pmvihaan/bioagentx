@@ -9,10 +9,13 @@ __pycache__/
 # secrets and local config (never commit)
 llm.yaml
 .env
-llm*.yaml
-!llm.example.yaml
+
 # data and outputs
 data/
 results/
 *.h5ad
 *.tar.gz
+
+# local LLM configs (keep only the example)
+llm*.yaml
+!llm.example.yaml

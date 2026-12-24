@@ -1,4 +1,4 @@
-"""Stage definitions and the default Phase-1 workflow (linear, with conditions)."""
+"""Stage definitions and the default workflow (a linear sequence with conditions)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -84,7 +84,7 @@ def _set(attr):
     return lambda s, out: setattr(s, attr, out)
 
 
-def phase1_workflow() -> list[Stage]:
+def default_workflow() -> list[Stage]:
     exec_ok = lambda s: s.execution is not None and s.execution.status == "success"  # noqa: E731
     return [
         Stage("research", "research", _research_in, _research_apply),
