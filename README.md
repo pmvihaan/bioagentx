@@ -1,6 +1,6 @@
 # BioAgentX
 
-A multi-agent system that turns a plain-English biology question and a single-cell RNA-seq dataset (`.h5ad`) into a planned, executed, validated and documented analysis. Orchestration is a small, custom Python engine: no LangGraph, LangChain, CrewAI or AutoGen.
+A multi-agent system that turns a plain-english biology question and a single-cell RNA-seq dataset (`.h5ad`) into a planned, executed, validated and documented analysis. Orchestration is a small, custom Python engine: no LangGraph, LangChain, CrewAI or AutoGen.
 
 > Status: working Phase 1 prototype. Verified end to end on PBMC3k (raw and already-processed) with a live LLM. Not yet validated beyond PBMC. The self-reflection / auto-correction phase is intentionally not implemented.
 
