@@ -227,6 +227,15 @@ def build_guide(state: RunState) -> str:
             L += ["", f"The script stopped at step `{ex.failed_step or 'unknown'}`. Last lines of the error:", "", "```", tail, "```"]
         L.append("")
 
+    if state.repairs:
+        L += ["## Self-correction in this run", "",
+              "The first attempt hit a problem, so the system asked an AI model for a corrected plan. The correction was checked by the "
+              "same rules as any plan, then the analysis was rerun. It never writes code, only edits the plan.", ""]
+        for r in state.repairs:
+            L.append(f"- **Attempt {r.attempt}:** {ERROR_HELP.get(r.fault.kind, r.fault.kind)} Result: **{r.outcome.replace('_', ' ')}**."
+                     + (f" Changes: {'; '.join(r.changes)}." if r.changes else "") + (f" Note: {r.note}" if r.note else ""))
+        L += ["", "Files from failed attempts are kept in folders named `outputs_attempt1`, `outputs_attempt2`, and so on.", ""]
+
     # 11. reproduce
     L += ["## 11. Reproducing this run", ""]
     if code:

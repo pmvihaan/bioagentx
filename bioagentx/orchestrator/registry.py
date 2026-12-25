@@ -16,6 +16,9 @@ class AgentRegistry:
         self._agents[agent.name] = agent
         self._caps[agent.name] = set(capabilities or {agent.name})
 
+    def has(self, name: str) -> bool:
+        return name in self._agents
+
     def get(self, name: str) -> BaseAgent:
         try:
             return self._agents[name]

@@ -142,5 +142,9 @@ class PlanningAgent(LLMAgent[PlanInput, WorkflowPlan]):
     system_prompt = PROMPT
 
     def postprocess(self, out: WorkflowPlan, inp: PlanInput) -> WorkflowPlan:
-        validate_plan(out, inp.profile, inp.task)
+        try:
+            validate_plan(out, inp.profile, inp.task)
+        except PlanValidationError as exc:
+            exc.detail = {"plan": out.model_dump(mode="json")}
+            raise
         return out

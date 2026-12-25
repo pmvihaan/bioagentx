@@ -77,7 +77,7 @@ def _val_apply(s: RunState, out):
 def _report_in(s: RunState):
     return ReportInput(question=s.question, task=s.research, profile=s.profile, plan=s.plan, code=s.code,
                        execution=s.execution, validation=s.validation, errors=list(s.errors),
-                       halt_reason=s.halt_reason)
+                       halt_reason=s.halt_reason, repairs=list(s.repairs))
 
 
 def _set(attr):

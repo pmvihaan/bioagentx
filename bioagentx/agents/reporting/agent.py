@@ -39,7 +39,7 @@ class ReportingAgent(BaseAgent[ReportInput, Report]):
         sections = [
             self._objective(inp), self._dataset(inp), self._methods(inp), self._software(inp),
             self._parameters(inp), self._results(inp, status), self._figures(inp),
-            self._validation(inp), self._interpretation(inp, status), self._limitations(inp),
+            self._validation(inp), self._interpretation(inp, status), *self._repairs(inp), self._limitations(inp),
             self._reproducibility(inp),
         ]
         return Report(status=status, sections=sections)
@@ -132,6 +132,18 @@ class ReportingAgent(BaseAgent[ReportInput, Report]):
                          "not proof of cell identity.")
         return ReportSection(title="Interpretation and hypotheses",
                              body=_bullets(notes) if notes else "_No interpretation generated automatically._")
+
+    def _repairs(self, inp):
+        if not inp.repairs:
+            return []
+        lines = []
+        for r in inp.repairs:
+            where = f"{r.fault.stage}" + (f", step {r.fault.step_id}" if r.fault.step_id else "")
+            lines.append(f"- Attempt {r.attempt}: fault `{r.fault.kind}` ({where}): {r.fault.message}. Outcome: **{r.outcome}**."
+                         + (f" Changes: {'; '.join(r.changes)}." if r.changes else "") + (f" Note: {r.note}" if r.note else ""))
+        lines.append("\nA repair proposes a corrected plan, which passes the same rule checks as any plan. Files from failed attempts "
+                     "are kept in `outputs_attempt<N>` folders.")
+        return [ReportSection(title="Self-correction attempts", body="\n".join(lines))]
 
     def _limitations(self, inp):
         items = list(STANDARD_LIMITS)

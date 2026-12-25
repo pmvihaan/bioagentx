@@ -61,6 +61,8 @@ python -c "import scanpy as sc; sc.datasets.pbmc3k().write_h5ad('data/pbmc3k.h5a
 python examples/run_dataset.py data/pbmc3k.h5ad "Analyse this human PBMC single-cell RNA-seq dataset (10x Genomics, single sample), identify cell populations, generate UMAP visualisations and identify marker genes."
 ```
 
+Add `--max-repairs 2` to let the system correct a failed plan: after an error it asks the model for a fixed plan (checked by the same rules), keeps the failed attempt's files in `outputs_attempt1`, and reruns. It edits the plan, never the code, and is off by default.
+
 Each run gets a folder named `<dataset>_<data state>_run<NN>_<outcome>`, for example `pbmc3k_raw_run02_10-clusters`. Pass `--name` for a fixed name.
 
 ```
@@ -100,7 +102,7 @@ results/<run>/
 - Harder benchmarks (batch effects, finer cell types) and a comparison with human analysts.
 - 10x matrix input and multi-sample integration.
 - A sandboxed execution environment.
-- Using the logged step failures to attempt automatic repair.
+- Evaluating self-correction on more failure types and datasets.
 
 ## Data and credits
 

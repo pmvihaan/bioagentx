@@ -83,6 +83,30 @@ class PlanInput(_Model):
     profile: DatasetProfile
 
 
+class FaultInfo(_Model):
+    kind: str
+    stage: str
+    message: str
+    step_id: str | None = None
+    detail: str = ""            # traceback excerpt or failed validation checks
+
+
+class RepairInput(_Model):
+    task: ResearchTask | None = None
+    profile: DatasetProfile | None = None
+    previous_plan: WorkflowPlan | None = None
+    fault: FaultInfo
+    attempt: int = 1
+
+
+class RepairRecord(_Model):
+    attempt: int
+    fault: FaultInfo
+    outcome: Literal["recovered", "still_failing", "repair_failed", "rejected"]
+    changes: list[str] = Field(default_factory=list)
+    note: str = ""
+
+
 class WorkflowPlan(_Model):
     steps: list[PlanStep]
     skipped_steps: list[SkippedStep] = Field(default_factory=list)
@@ -163,6 +187,7 @@ class ReportInput(_Model):
     validation: ValidationReport | None = None
     errors: list[dict[str, Any]] = Field(default_factory=list)
     halt_reason: str | None = None
+    repairs: list[RepairRecord] = Field(default_factory=list)
 
 
 class ReportSection(_Model):
@@ -225,6 +250,11 @@ class RunState(_Model):
     validation: ValidationReport | None = None
     report: Report | None = None
     errors: list[dict[str, Any]] = Field(default_factory=list)
+    error_history: list[dict[str, Any]] = Field(default_factory=list)
+    repairs: list[RepairRecord] = Field(default_factory=list)
     history: list[AgentCallRecord] = Field(default_factory=list)
     started_at: datetime = Field(default_factory=utcnow)
     finished_at: datetime | None = None
+
+
+RepairInput.model_rebuild()

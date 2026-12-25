@@ -18,6 +18,7 @@ Out = TypeVar("Out", bound=BaseModel)
 
 class AgentError(Exception):
     kind = "agent_error"
+    detail: dict | None = None
 
     def __init__(self, message: str, *, kind: str | None = None):
         super().__init__(message)
@@ -78,6 +79,8 @@ class BaseAgent(Generic[In, Out]):
                 )
         except AgentError as exc:
             output, error = None, {"kind": exc.kind, "message": str(exc)}
+            if exc.detail:
+                error["detail"] = exc.detail
         except Exception as exc:  # unexpected defect inside an agent: record, never crash the run
             output, error = None, {"kind": "unexpected", "message": f"{type(exc).__name__}: {exc}"}
         provider, model = self.provider_model()

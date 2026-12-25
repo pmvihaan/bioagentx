@@ -13,6 +13,8 @@ from .communication import StageInputError
 from .registry import AgentRegistry
 import re
 
+from ..reflection.faults import classify
+from ..schemas import RepairInput, RepairRecord
 from .naming import STATE_TAG, auto_folder, finish_suffix, unique_name
 from .state import new_state
 from .workflow import Stage, default_workflow
@@ -23,7 +25,7 @@ RETRYABLE_KINDS = {"llm_transport"}
 
 class Orchestrator:
     def __init__(self, registry: AgentRegistry, workflow: list[Stage] | None = None, *,
-                 results_root: str | Path = "results", max_comm_retries: int = 1):
+                 results_root: str | Path = "results", max_comm_retries: int = 1, max_repairs: int = 0):
         self.registry = registry
         self.workflow = workflow or default_workflow()
         names = [s.name for s in self.workflow]
@@ -33,6 +35,7 @@ class Orchestrator:
             self.registry.get(s.agent)
         self.results_root = Path(results_root)
         self.max_comm_retries = max_comm_retries
+        self.max_repairs = max_repairs
 
     def run(self, question: str, dataset_path: str | None = None, *, seed: int = 0,
             run_name: str | None = None) -> RunState:
@@ -41,7 +44,13 @@ class Orchestrator:
         log.info("run %s started", state.task_id)
         blocked = False
         aborted = False
+        repaired = False
         for stage in self.workflow:
+            if stage.always_run and not repaired:
+                repaired = True
+                self._repair(state)
+                if state.repairs:               # a repair re-ran the failed stages, so recompute the outcome
+                    aborted = bool(state.errors)
             if stage.name in state.stage_status:  # circular / duplicate execution guard
                 raise RuntimeError(f"stage {stage.name} already executed")
             if blocked and not stage.always_run:
@@ -59,6 +68,50 @@ class Orchestrator:
                 blocked = True
         self._finalise(state, aborted)
         return state
+
+    def _run_from(self, state: RunState, start: str) -> None:
+        """Re-run stages from `start` up to (not including) the always-run stages."""
+        names = [s.name for s in self.workflow]
+        for stage in self.workflow[names.index(start):]:
+            if stage.always_run:
+                break
+            if stage.condition and not stage.condition(state):
+                state.stage_status[stage.name] = "skipped"
+                continue
+            if not self._run_stage(state, stage) and stage.on_failure == "abort":
+                break
+
+    def _repair(self, state: RunState) -> None:
+        """Bounded plan-level self-correction: ask the repair agent for a corrected plan, rerun, repeat."""
+        if not self.max_repairs or not self.registry.has("repair"):
+            return
+        for attempt in range(1, self.max_repairs + 1):
+            found = classify(state)
+            if not found or not state.profile or not state.research:
+                return
+            fault, plan = found
+            res = self.registry.get("repair").run(
+                RepairInput(task=state.research, profile=state.profile, previous_plan=plan, fault=fault, attempt=attempt),
+                stage=f"repair-{attempt}", attempt=attempt)
+            state.history.append(res.record)
+            rec = RepairRecord(attempt=attempt, fault=fault, outcome="repair_failed")
+            state.repairs.append(rec)
+            if not res.ok:
+                rec.note = str(res.record.error["message"])[:300]
+                rec.outcome = "rejected" if res.record.error["kind"] in ("repair_rejected", "plan_invalid") else "repair_failed"
+                return
+            rec.changes = _diff(plan, res.output)
+            state.error_history.extend(state.errors)
+            state.errors = []
+            out = Path(state.results_dir)
+            if out.exists():                        # keep the failed attempt's files for inspection
+                out.rename(out.parent / f"outputs_attempt{attempt}")
+            state.plan, state.code, state.execution, state.validation = res.output, None, None, None
+            state.stage_status["planning"] = "repaired"
+            self._run_from(state, "coding")
+            rec.outcome = "still_failing" if state.errors else "recovered"
+            if not state.errors:
+                return
 
     def _set_folder(self, state: RunState, folder: str) -> None:
         state.run_name = state.run_folder = folder
@@ -134,3 +187,11 @@ class Orchestrator:
         except Exception:  # noqa: BLE001
             log.exception("could not write guide.md")
         log.info("run %s finished: %s", state.task_id, state.status.value)
+
+
+def _diff(old, new) -> list[str]:
+    o = {s.tool: s.parameters for s in old.steps} if old else {}
+    n = {s.tool: s.parameters for s in new.steps}
+    out = [f"added {t}" for t in n if t not in o] + [f"removed {t}" for t in o if t not in n]
+    out += [f"{t}: {o[t]} -> {n[t]}" for t in n if t in o and o[t] != n[t]]
+    return out[:12]

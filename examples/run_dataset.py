@@ -18,11 +18,12 @@ ap = argparse.ArgumentParser()
 ap.add_argument("dataset")
 ap.add_argument("question")
 ap.add_argument("--name", default=None, help="short name for this run (used in the results folder name)")
+ap.add_argument("--max-repairs", type=int, default=0, help="allow up to N plan-level self-correction attempts after a failure")
 ap.add_argument("--config", default="llm.yaml")
 a = ap.parse_args()
 
 orch = build_orchestrator(settings=load_settings(a.config), data_agent=DataAgent(), execution_service=LocalRunner(),
-                          validation_agent=ValidationAgent(), results_root="results")
+                          validation_agent=ValidationAgent(), results_root="results", max_repairs=a.max_repairs)
 state = orch.run(a.question, a.dataset, seed=0, run_name=a.name)
 
 if state.profile:
@@ -31,6 +32,8 @@ if state.profile:
     for i in p.issues:
         print("  issue:", i)
 print("run name:", state.run_name, f"(source: {state.run_name_source}, id {state.task_id})")
+for r in state.repairs:
+    print(f"repair {r.attempt}: {r.fault.kind} -> {r.outcome}", r.changes)
 print("status:", state.status.value)
 print("stages:", state.stage_status)
 print("errors:", state.errors)
