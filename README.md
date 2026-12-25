@@ -86,6 +86,8 @@ results/<run>/
 - Cell-type labels from the curated PBMC panel agree with Scanpy's reference labels for about 94 to 95% of cells.
 - The reference labels are themselves heuristic, so these numbers measure agreement, not accuracy. Paul15 is a continuous differentiation trajectory, so a low ARI is expected.
 
+Terms: **ARI** (Adjusted Rand Index) compares two groupings of the same cells pair by pair: 1 is identical, 0 is no better than chance. **NMI** (Normalised Mutual Information) measures how much one grouping tells you about the other, from 0 to 1, and is more forgiving when the cluster counts differ. "ARI between runs" is stability across seeds. Full definitions are in every benchmark report.
+
 `examples/run_benchmark.py` repeats a run over seeds and writes reports to `benchmarks/reports/`. `benchmarks/PROTOCOL.md` describes how to compare against human analysts.
 
 ## Limitations

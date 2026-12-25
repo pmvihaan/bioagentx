@@ -123,9 +123,16 @@ Mode: {('plan frozen after the first successful plan (seed effect only); live LL
 |---|---|---|---|---|---|---|---|---|
 {rows}
 
-How to read: ARI/NMI of 1 means identical partitions; ARI between runs near 1 means stable results. Truth labels are a
-reference partition from the dataset authors, not an absolute ground truth. Distinct plans above 1 means the LLM planner
-chose different workflows across runs.
+## Terms
+
+- **ARI (Adjusted Rand Index):** compares two ways of grouping the same cells. It looks at every pair of cells and checks whether both groupings agree that the pair belongs together or apart. 1 means identical groupings, 0 means no better than random, and it can dip slightly below 0. It is corrected for chance and penalises a different number of clusters heavily.
+- **NMI (Normalised Mutual Information):** how much knowing one grouping tells you about the other, from 0 (nothing) to 1 (everything). It is more forgiving than ARI when the cluster counts differ.
+- **vs truth:** agreement with the reference labels supplied with the dataset. These are the authors' or a standard pipeline's own groupings, not an absolute ground truth.
+- **Between runs:** ARI between every pair of runs. Near 1 means the result is stable across seeds.
+- **Seed:** the number that fixes the random choices of a run.
+- **Distinct plans:** how many different analysis plans were used. More than 1 means the AI planner chose different workflows or settings.
+- **Live LLM runs:** runs where the planner was actually asked. Later runs replay the first plan when the plan is frozen.
+- **Unassigned:** share of cells in clusters left without a cell-type name because the evidence was too weak.
 """
 
 

@@ -38,11 +38,12 @@ class ValidationAgent(BaseAgent[ValidationInput, ValidationReport]):
         self._dims(ad, inp)
         self._finite(ad)
         self._embeddings(ad, tools)
-        if "leiden" in tools:
-            self._clusters(ad)
-            markers = self._markers(ad, tools)
-            if "annotate_cell_types" in tools:
-                self._annotation(ad, tools["annotate_cell_types"], markers)
+        key = self._cluster_key(tools)
+        if key:
+            self._clusters(ad, key)
+        markers = self._markers(ad, tools)
+        if "annotate_cell_types" in tools:
+            self._annotation(ad, tools["annotate_cell_types"], markers)
         return ValidationReport(checks=self.checks, notes=notes)
 
     # ---- helpers ---------------------------------------------------------
@@ -129,11 +130,22 @@ class ValidationAgent(BaseAgent[ValidationInput, ValidationReport]):
         if problems or any(t in tools for t in ("pca", "umap")):
             self._add("embeddings", "fail" if problems else "pass", "; ".join(problems) or "expected embeddings present with correct shape")
 
-    def _clusters(self, ad):
-        if "leiden" not in ad.obs:
-            self._add("clustering", "fail", "obs['leiden'] missing")
+    @staticmethod
+    def _cluster_key(tools) -> str | None:
+        """The cluster column the plan works with: its own leiden step, else the column named by the marker or label step."""
+        if "leiden" in tools:
+            return "leiden"
+        if "annotate_cell_types" in tools:
+            return {**{"cluster_key": "leiden"}, **tools["annotate_cell_types"].parameters}["cluster_key"]
+        if "rank_genes_groups" in tools:
+            return {**{"groupby": "leiden"}, **tools["rank_genes_groups"].parameters}["groupby"]
+        return None
+
+    def _clusters(self, ad, key="leiden"):
+        if key not in ad.obs:
+            self._add("clustering", "fail", f"obs['{key}'] missing")
             return
-        sizes = ad.obs["leiden"].value_counts()
+        sizes = ad.obs[key].value_counts()
         n = len(sizes)
         small = [str(k) for k, v in sizes.items() if v < MIN_CLUSTER_CELLS]
         if n < 2:

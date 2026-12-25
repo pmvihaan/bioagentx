@@ -16,7 +16,7 @@ TOOLS = ["load_anndata", "pca", "umap", "leiden", "rank_genes_groups", "annotate
 OUTPUTS = ["marker_genes.csv", "cluster_annotation_candidates.csv", "processed.h5ad", "run_metadata.json"]
 
 
-def build(tmp_path, *, lower=False, nan=False, one_cluster=False, mislabel=False, drop=None, skip_marker_group=False):
+def build(tmp_path, *, key="leiden", lower=False, nan=False, one_cluster=False, mislabel=False, drop=None, skip_marker_group=False):
     rng = np.random.default_rng(0)
     n = 60
     genes = ["CD3D", "NKG7", "G1", "G2"]
@@ -30,7 +30,7 @@ def build(tmp_path, *, lower=False, nan=False, one_cluster=False, mislabel=False
         X[30:, 0] += 3      # NK cluster also expresses CD3D in every cell
     if nan:
         X[0, 0] = np.nan
-    ad = anndata.AnnData(sp.csr_matrix(X), obs=pd.DataFrame({"leiden": lab}, index=[f"c{i}" for i in range(n)]),
+    ad = anndata.AnnData(sp.csr_matrix(X), obs=pd.DataFrame({key: lab}, index=[f"c{i}" for i in range(n)]),
                          var=pd.DataFrame(index=genes))
     ad.obsm["X_pca"] = rng.normal(size=(n, 2))
     ad.obsm["X_umap"] = rng.normal(size=(n, 2))
@@ -47,10 +47,10 @@ def build(tmp_path, *, lower=False, nan=False, one_cluster=False, mislabel=False
         (tmp_path / drop).unlink()
 
 
-def run(tmp_path, completed=None, expected=None):
-    steps = [PlanStep(id=f"s{i}", tool=t, rationale="r",
-                      parameters={"markers": PANEL} if t == "annotate_cell_types" else {})
-             for i, t in enumerate(TOOLS, 1)]
+def run(tmp_path, completed=None, expected=None, tools=None, key="leiden"):
+    extra = {"annotate_cell_types": {"markers": PANEL, "cluster_key": key}, "rank_genes_groups": {"groupby": key}}
+    steps = [PlanStep(id=f"s{i}", tool=t, rationale="r", parameters=extra.get(t, {}))
+             for i, t in enumerate(tools or TOOLS, 1)]
     plan = WorkflowPlan(steps=steps)
     ex = ExecutionResult(status="success", completed_steps=completed or [s.id for s in steps])
     inp = ValidationInput(plan=plan, profile=pbmc_profile(n_obs=60, n_vars=4), execution=ex,
@@ -125,3 +125,22 @@ def test_label_checks_are_case_insensitive_for_mouse_style_symbols(tmp_path):
     build(tmp_path, mislabel=True, lower=True)
     c = run(tmp_path)[0]["label_marker_consistency"]
     assert c.status == "warn" and "cluster 1 labelled NK but" in c.detail
+
+
+REUSE_TOOLS = ["load_anndata", "rank_genes_groups", "annotate_cell_types", "plot_umap", "save_adata"]
+
+
+def test_marker_and_label_checks_run_when_the_plan_reuses_an_existing_cluster_column(tmp_path):
+    build(tmp_path, key="louvain")
+    checks, rep = run(tmp_path, tools=REUSE_TOOLS, key="louvain")
+    for name in ("clustering", "marker_table", "annotation_table", "label_marker_consistency"):
+        assert name in checks and checks[name].status == "pass", name
+    assert rep.passed
+
+
+def test_checks_for_reused_cluster_column_can_still_fail(tmp_path):
+    build(tmp_path, key="louvain", skip_marker_group=True)
+    checks, rep = run(tmp_path, tools=REUSE_TOOLS, key="louvain")
+    assert checks["marker_table"].status == "fail" and not rep.passed
+    build(tmp_path, key="louvain", mislabel=True)
+    assert run(tmp_path, tools=REUSE_TOOLS, key="louvain")[0]["label_marker_consistency"].status == "warn"

@@ -76,6 +76,16 @@ GLOSSARY = [
     ("Marker gene", "A gene that is clearly higher in one cluster than in the others."),
     ("Annotation", "Naming a cluster as a cell type, here from marker scores. Treat as a hypothesis."),
     ("Seed", "A number that fixes the random choices, so rerunning gives the same result."),
+    ("Leiden / Louvain", "Two clustering methods that group cells by how strongly they connect in the similarity network. Leiden is the newer, more reliable one."),
+    ("Resolution", "A clustering setting: higher values give more, smaller clusters."),
+    ("PCA (principal component analysis)", "Summarises thousands of genes into a few dozen main patterns of variation."),
+    ("HVG (highly variable genes)", "The genes that differ most between cells; they carry most of the information about cell types."),
+    ("QC (quality control) and mitochondrial genes", "Checks on each cell's quality. A high share of mitochondrial RNA often marks stressed or dying cells."),
+    ("Log fold change", "How many times higher a gene is in a cluster than elsewhere, on a log2 scale: 1 means twice as high, 2 means four times."),
+    ("Adjusted p-value", "How likely a difference this large is by chance, corrected for testing thousands of genes. Smaller is stronger; below 0.05 is the usual cut-off."),
+    ("Margin and unassigned", "Margin is how far the best cell-type guess leads the runner-up. If the lead or the score is too small, the cluster is left 'unassigned'."),
+    ("Batch effect", "Differences between samples caused by how they were processed (date, kit, lab), not by biology."),
+    ("Doublet", "Two cells captured in one droplet, which can look like a made-up hybrid cell type."),
 ]
 
 CHECK_HELP = {
