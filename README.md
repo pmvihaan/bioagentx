@@ -88,7 +88,9 @@ results/<run>/
 
 Terms: **ARI** (Adjusted Rand Index) compares two groupings of the same cells pair by pair: 1 is identical, 0 is no better than chance. **NMI** (Normalised Mutual Information) measures how much one grouping tells you about the other, from 0 to 1, and is more forgiving when the cluster counts differ. "ARI between runs" is stability across seeds. Full definitions are in every benchmark report.
 
-`examples/run_benchmark.py` repeats a run over seeds and writes reports to `benchmarks/reports/`. `benchmarks/PROTOCOL.md` describes how to compare against human analysts.
+`examples/run_benchmark.py` repeats a run over seeds and writes reports to `benchmarks/reports/`. `examples/run_fault_benchmark.py` breaks a known-good plan in 8 ways and reports how many faults are caught, how many are repaired, and whether a repaired run gives the same clusters as a clean one.
+
+`benchmarks/PROTOCOL.md` describes how to compare against human analysts.
 
 ## Limitations
 

@@ -31,6 +31,7 @@ class RunRecord:
     tokens: int = 0
     live: bool = True
     failure: str = ""
+    repairs: int = 0
     labels: object = field(default=None, repr=False)
 
 
@@ -38,7 +39,7 @@ def _record(state: RunState, seed: int, truth_column: str | None, truth=None, li
     rec = RunRecord(seed=seed, status=state.status.value, run_name=state.run_name or state.task_id,
                     plan_sig=plan_signature(state.plan) if state.plan else (),
                     duration_s=(state.finished_at - state.started_at).total_seconds() if state.finished_at else 0.0,
-                    tokens=sum(sum(h.usage.values()) for h in state.history if h.provider != "replay"), live=live)
+                    tokens=sum(sum(h.usage.values()) for h in state.history if h.provider != "replay"), live=live, repairs=len(state.repairs))
     if state.errors:
         e = state.errors[0]
         rec.failure = f"{e.get('stage')}:{e.get('kind')}: {str(e.get('message', ''))[:90]}"
@@ -85,7 +86,7 @@ def summarise(records: list[RunRecord]) -> dict:
     between = pairwise_ari(labelings)
     cl = [r.n_clusters for r in done if r.n_clusters is not None]
     return {
-        "runs": len(records), "completed": len(done), "live_llm_runs": sum(r.live for r in records), "distinct_plans": len({r.plan_sig for r in records if r.plan_sig}),
+        "runs": len(records), "completed": len(done), "live_llm_runs": sum(r.live for r in records), "repairs": sum(r.repairs for r in records), "distinct_plans": len({r.plan_sig for r in records if r.plan_sig}),
         "clusters_min": min(cl, default=None), "clusters_max": max(cl, default=None),
         "ari_truth": mean_sd([r.ari_truth for r in done]), "nmi_truth": mean_sd([r.nmi_truth for r in done]),
         "ari_between_mean": mean_sd(between)[0], "ari_between_min": min(between, default=math.nan),
@@ -118,6 +119,7 @@ Mode: {('plan frozen after the first successful plan (seed effect only); live LL
 | Cells left unassigned (mean +/- sd) | {ms(s['unassigned'])} |
 | Mean run time (s) | {s['duration_s']:.1f} |
 | Total LLM tokens | {s['tokens']} |
+| Repair attempts | {s['repairs']} |
 
 | Seed | Status | Run | Clusters | ARI truth | NMI truth | Unassigned | Time (s) | Failure |
 |---|---|---|---|---|---|---|---|---|
@@ -139,6 +141,6 @@ Mode: {('plan frozen after the first successful plan (seed effect only); live LL
 def to_csv(records: list[RunRecord], path: Path) -> None:
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        w.writerow(["seed", "status", "run", "n_clusters", "ari_truth", "nmi_truth", "unassigned_frac", "duration_s", "tokens", "live", "failure"])
+        w.writerow(["seed", "status", "run", "n_clusters", "ari_truth", "nmi_truth", "unassigned_frac", "duration_s", "tokens", "live", "failure", "repairs"])
         for r in records:
-            w.writerow([r.seed, r.status, r.run_name, r.n_clusters, r.ari_truth, r.nmi_truth, r.unassigned_frac, r.duration_s, r.tokens, r.live, r.failure])
+            w.writerow([r.seed, r.status, r.run_name, r.n_clusters, r.ari_truth, r.nmi_truth, r.unassigned_frac, r.duration_s, r.tokens, r.live, r.failure, r.repairs])

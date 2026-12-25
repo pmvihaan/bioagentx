@@ -1,0 +1,9 @@
+fault,expected,first_error,caught,outcomes,final_status,ari_vs_clean,repair_tokens
+unsupported_parameter,planning:plan_invalid,planning:plan_invalid,True,recovered,completed,1.0,4938
+missing_prerequisite,planning:plan_invalid,planning:plan_invalid,True,repair_failed,failed,,0
+unknown_tool,planning:plan_invalid,planning:plan_invalid,True,repair_failed,failed,,0
+empty_markers,planning:plan_invalid,planning:plan_invalid,True,recovered,completed,1.0,4769
+bad_colour_key,planning:plan_invalid,planning:plan_invalid,True,recovered,completed,1.0,5196
+wrong_cluster_key,planning:plan_invalid,planning:plan_invalid,True,repair_failed,failed,,0
+garbage_output,planning:malformed_output,planning:malformed_output,True,recovered,completed,0.7620053847184742,3682
+unusable_markers,execution:execution_failure,execution:execution_failure,True,recovered,completed,1.0,5173

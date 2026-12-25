@@ -20,6 +20,7 @@ ap.add_argument("--seeds", type=int, default=5)
 ap.add_argument("--truth-column", default=None, help="obs column with reference labels (e.g. paul15_clusters)")
 ap.add_argument("--truth-file", default=None, help="another .h5ad whose obs[--truth-column] gives reference labels (cells matched by name)")
 ap.add_argument("--no-freeze", action="store_true", help="call the LLM on every run instead of replaying the first plan")
+ap.add_argument("--max-repairs", type=int, default=0, help="allow N self-correction attempts per run")
 ap.add_argument("--pause", type=float, default=0.0, help="seconds to wait between runs (use 20-60 if you hit HTTP 429)")
 ap.add_argument("--config", default="llm.yaml")
 a = ap.parse_args()
@@ -31,7 +32,7 @@ settings = load_settings(a.config)
 def make(client_factory):
     return build_orchestrator(settings=None if client_factory else settings, client_factory=client_factory,
                               data_agent=DataAgent(), execution_service=LocalRunner(), validation_agent=ValidationAgent(),
-                              results_root=Path("results") / f"benchmark_{stem}")
+                              results_root=Path("results") / f"benchmark_{stem}", max_repairs=a.max_repairs)
 
 
 truth = None
